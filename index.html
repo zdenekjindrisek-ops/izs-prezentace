@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IZS — Integrovaný záchranný systém</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500&display=swap" rel="stylesheet">
+<style>
+/* ═══ TOKENS ═══ */
+:root {
+  --bg:     #070707;
+  --bg2:    #0d0d0d;
+  --bg3:    #141414;
+  --bg4:    #1c1c1c;
+  --border: #252525;
+  --gold:   #d4a017;
+  --gold2:  #f0c040;
+  --gdim:   rgba(212,160,23,0.08);
+  --gbdr:   rgba(212,160,23,0.25);
+  --white:  #f0f0f0;
+  --dim:    #999;
+  --muted:  #5a5a5a;
+  --faint:  #333;
+  --mono:   'Space Mono', 'Courier New', monospace;
+  --sans:   'DM Sans', 'Helvetica Neue', Arial, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: var(--bg); color: var(--white); font-family: var(--sans); overflow: hidden; }
+
+/* ═══ PASSWORD ═══ */
+#pw {
+  position: fixed; inset: 0; z-index: 100;
+  background: var(--bg);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 0;
+}
+.pw-logo  { font-family: var(--mono); font-size: 10px; color: var(--gold); letter-spacing: 5px; margin-bottom: 36px; }
+.pw-title { font-family: var(--mono); font-size: 26px; font-weight: 700; color: var(--white); text-align: center; line-height: 1.2; margin-bottom: 8px; }
+.pw-sub   { font-size: 13px; color: var(--dim); margin-bottom: 32px; }
+.pw-bar   { width: 48px; height: 3px; background: var(--gold); border-radius: 2px; margin-bottom: 32px; }
+.pw-label { font-family: var(--mono); font-size: 9px; color: var(--dim); letter-spacing: 3px; margin-bottom: 8px; align-self: flex-start; width: 280px; }
+.pw-input {
+  width: 280px; padding: 14px 18px;
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 6px; color: var(--white);
+  font-family: var(--mono); font-size: 16px; letter-spacing: 4px;
+  text-align: center; outline: none; transition: border-color 0.2s;
+  display: block; margin-bottom: 8px;
+}
+.pw-input:focus { border-color: var(--gold); }
+.pw-error { font-family: var(--mono); font-size: 10px; color: #e06060; height: 16px; margin-bottom: 8px; }
+.pw-btn {
+  width: 280px; padding: 13px;
+  background: var(--gdim); border: 1px solid var(--gold);
+  border-radius: 6px; color: var(--gold);
+  font-family: var(--mono); font-size: 11px; letter-spacing: 2px;
+  cursor: pointer; transition: background 0.2s;
+}
+.pw-btn:hover { background: rgba(212,160,23,0.14); }
+.pw-hint { margin-top: 28px; font-size: 11px; color: var(--muted); }
+@keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-8px)} 75%{transform:translateX(8px)} }
+
+@media (max-width: 400px) {
+  .pw-input, .pw-btn, .pw-label { width: 240px; }
+  .pw-title { font-size: 20px; }
+}
+
+/* ═══ APP ═══ */
+#app { display: none; flex-direction: column; height: 100vh; }
+#app.show { display: flex; }
+
+/* progress */
+.prog { height: 2px; background: var(--border); flex-shrink: 0; }
+.prog-fill { height: 100%; background: linear-gradient(90deg, var(--gold), var(--gold2)); transition: width 0.4s; width: 0%; }
+
+/* header */
+.hdr {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 48px; height: 40px;
+  border-bottom: 0.5px solid var(--border);
+  background: var(--bg); flex-shrink: 0;
+}
+.hdr-logo { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--gold); letter-spacing: 3px; }
+.hdr-mid  { font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 3px; text-transform: uppercase; }
+.hdr-num  { font-family: var(--mono); font-size: 10px; color: var(--dim); }
+.hdr-num b { color: var(--gold); font-weight: 400; }
+
+/* slides */
+.area { flex: 1; overflow: hidden; position: relative; }
+.slide {
+  position: absolute; inset: 0;
+  padding: 32px 52px 20px;
+  display: flex; flex-direction: column;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.3s, transform 0.3s;
+  transform: translateX(30px);
+}
+.slide.active { opacity: 1; pointer-events: all; transform: translateX(0); }
+.slide.out-l  { opacity: 0; transform: translateX(-30px); }
+.slide.out_r  { opacity: 0; transform: translateX(30px); }
+
+/* ═══ SECTION BREAK SLIDES ═══ */
+/* IMPORTANT: NO opacity animations on children — everything visible by default */
+/* position stays absolute (inherited from .slide) — only override flex/overflow */
+.sec-slide {
+  justify-content: center; align-items: flex-start;
+  overflow: hidden;
+}
+.sec-inner {
+  position: relative; z-index: 2;
+}
+.sec-bg {
+  position: absolute; right: -30px; top: 50%;
+  transform: translateY(-50%);
+  opacity: 0.06; pointer-events: none;
+  max-width: 42%; height: auto;
+}
+.sec-part { font-family: var(--mono); font-size: 10px; color: var(--gold); letter-spacing: 5px; margin-bottom: 14px; }
+.sec-title {
+  font-family: var(--mono); font-size: 48px; font-weight: 700;
+  color: var(--white); line-height: 1.1; margin-bottom: 10px;
+}
+.sec-title em { color: var(--gold); font-style: normal; }
+.sec-line {
+  width: 52px; height: 3px;
+  background: linear-gradient(90deg, var(--gold), var(--gold2));
+  border-radius: 2px; margin-bottom: 16px;
+}
+.sec-desc { font-size: 16px; color: var(--dim); line-height: 1.7; max-width: 520px; }
+.sec-desc b { color: var(--white); font-weight: 500; }
+
+/* ═══ TYPOGRAPHY ═══ */
+.lbl {
+  font-family: var(--mono); font-size: 9px; color: var(--gold);
+  letter-spacing: 4px; text-transform: uppercase; margin-bottom: 8px;
+  display: flex; align-items: center; gap: 8px;
+}
+.lbl::before { content:''; width: 14px; height: 1px; background: var(--gold); }
+.ttl  { font-family: var(--mono); font-size: 28px; font-weight: 700; color: var(--white); line-height: 1.15; margin-bottom: 6px; }
+.bar  { width: 48px; height: 3px; background: linear-gradient(90deg,var(--gold),var(--gold2)); border-radius: 2px; margin-bottom: 14px; flex-shrink: 0; }
+.sub  { font-family: var(--mono); font-size: 10px; color: var(--muted); font-style: italic; margin-bottom: 12px; }
+.foot { font-family: var(--mono); font-size: 9px; color: var(--faint); font-style: italic; margin-top: auto; padding-top: 8px; border-top: 0.5px solid #1a1a1a; flex-shrink: 0; }
+
+/* ═══ COMPONENTS ═══ */
+/* Card */
+.card { background: var(--bg3); border: 0.5px solid var(--border); border-radius: 8px; padding: 14px 16px; position: relative; }
+.card::before { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--gold); border-radius:0; }
+.card-t { font-family:var(--mono); font-size:11px; font-weight:700; color:var(--gold); margin-bottom:6px; padding-left:10px; }
+.card-b { font-size:13px; color:var(--dim); line-height:1.6; padding-left:10px; }
+
+/* Hbox */
+.hbox { background:var(--gdim); border:0.5px solid var(--gbdr); border-radius:6px; padding:11px 16px; font-family:var(--mono); font-size:12px; color:var(--gold); line-height:1.6; flex-shrink:0; }
+.hbox.red { background:rgba(192,57,43,0.07); border-color:rgba(192,57,43,0.3); color:#e08080; }
+.hbox.grn { background:rgba(26,92,26,0.07); border-color:rgba(26,92,26,0.35); color:#80c080; }
+
+/* Interactive rows */
+.irow { display:flex; background:var(--bg3); border:0.5px solid var(--border); border-radius:6px; overflow:hidden; cursor:pointer; transition:border-color 0.2s, background 0.2s, transform 0.15s; margin-bottom:5px; flex-shrink:0; }
+.irow:hover { border-color:var(--gold); background:var(--gdim); transform:translateX(3px); }
+.irow.open  { border-color:var(--gold); background:var(--gdim); }
+.irow-a { width:3px; background:var(--border); flex-shrink:0; transition:background 0.2s; }
+.irow:hover .irow-a, .irow.open .irow-a { background:var(--gold); }
+.irow-k { font-family:var(--mono); font-size:10px; font-weight:700; color:var(--gold); padding:11px 12px; width:155px; flex-shrink:0; align-items:flex-start; display:flex; padding-top:13px; line-height:1.3; }
+.irow-v { padding:11px 14px 11px 0; flex:1; }
+.irow-m { font-size:13px; color:var(--white); font-weight:500; line-height:1.4; }
+.irow-d { font-size:12px; color:var(--dim); margin-top:7px; line-height:1.6; display:none; border-top:0.5px solid var(--border); padding-top:7px; }
+.irow.open .irow-d { display:block; }
+.irow-h { font-size:9px; color:var(--faint); font-family:var(--mono); margin-top:3px; }
+.irow.open .irow-h { display:none; }
+
+/* Click cards */
+.cc { background:var(--bg3); border:0.5px solid var(--border); border-radius:8px; padding:14px 16px; cursor:pointer; transition:border-color 0.2s, background 0.2s, transform 0.18s, box-shadow 0.2s; }
+.cc:hover { border-color:var(--gbdr); transform:translateY(-2px); box-shadow:0 8px 24px rgba(212,160,23,0.1); }
+.cc.open  { border-color:var(--gold); background:var(--gdim); }
+.cc-ico { font-size:20px; margin-bottom:6px; }
+.cc-t { font-family:var(--mono); font-size:11px; font-weight:700; color:var(--gold); margin-bottom:4px; }
+.cc-s { font-size:12px; color:var(--dim); line-height:1.45; }
+.cc-d { font-size:12px; color:var(--dim); margin-top:8px; line-height:1.6; display:none; border-top:0.5px solid var(--border); padding-top:8px; }
+.cc.open .cc-d { display:block; }
+.badge { display:inline-block; font-family:var(--mono); font-size:10px; color:var(--gold); border:0.5px solid var(--gbdr); border-radius:3px; padding:1px 7px; margin-top:6px; }
+
+/* Grade cards */
+.gc { background:var(--bg3); border:0.5px solid var(--border); border-radius:8px; padding:16px 14px; cursor:pointer; transition:all 0.2s; }
+.gc:hover { border-color:var(--gbdr); transform:translateY(-2px); box-shadow:0 8px 24px rgba(212,160,23,0.1); }
+.gc.open  { border-color:var(--gold); background:var(--gdim); }
+.gc-n { font-family:var(--mono); font-size:38px; font-weight:700; color:var(--border); line-height:1; margin-bottom:4px; transition:color 0.2s; }
+.gc.open .gc-n { color:var(--gold); }
+.gc-t { font-family:var(--mono); font-size:9px; font-weight:700; color:var(--gold); margin-bottom:8px; letter-spacing:1px; }
+.gc-p { font-size:11px; color:var(--muted); line-height:1.4; }
+.gc-d { font-size:12px; color:var(--dim); line-height:1.55; display:none; }
+.gc.open .gc-d { display:block; }
+.gc.open .gc-p { display:none; }
+
+/* Zone */
+.zone { display:flex; align-items:stretch; border-radius:6px; overflow:hidden; cursor:pointer; transition:all 0.2s; border:0.5px solid transparent; flex-shrink:0; }
+.zone:hover { border-color:rgba(212,160,23,0.3); transform:translateX(3px); }
+.zone.open  { border-color:var(--gold); }
+.zone-c { width:78px; padding:10px 12px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.zone-c span { font-family:var(--mono); font-size:8px; font-weight:700; color:rgba(255,255,255,0.85); text-align:center; line-height:1.4; }
+.zone-r { background:var(--bg3); flex:1; padding:10px 14px; }
+.zone-t { font-family:var(--mono); font-size:10px; font-weight:700; color:var(--gold); margin-bottom:2px; }
+.zone-s { font-size:12px; color:var(--dim); }
+.zone-z { font-size:12px; color:var(--gold2); font-style:italic; margin-top:5px; display:none; border-top:0.5px solid rgba(212,160,23,0.15); padding-top:5px; }
+.zone.open .zone-z { display:block; }
+
+/* Schema */
+.schema { display:flex; flex-direction:column; gap:4px; }
+.sn { display:flex; align-items:stretch; border-radius:6px; overflow:hidden; cursor:pointer; transition:all 0.2s; border:0.5px solid var(--border); flex-shrink:0; }
+.sn:hover, .sn.open { border-color:var(--gold); background:var(--gdim); }
+.sn.top { border-color:var(--gold); background:var(--gdim); }
+.sn.bot { cursor:default; background:var(--bg3); }
+.sn.bot:hover { border-color:var(--border); background:var(--bg3); }
+.sn-a { width:3px; background:var(--gold); flex-shrink:0; }
+.sn-i { padding:9px 14px; flex:1; }
+.sn-t { font-family:var(--mono); font-size:10px; font-weight:700; color:var(--gold); }
+.sn-s { font-size:11px; color:var(--muted); margin-top:2px; }
+.sn-d { font-size:11px; color:var(--dim); margin-top:6px; line-height:1.55; display:none; border-top:0.5px solid var(--border); padding-top:6px; }
+.sn.open .sn-d { display:block; }
+.sarr { text-align:center; font-size:10px; color:var(--gold); line-height:1; padding:1px 0; }
+
+/* Table */
+.tbl { width:100%; border-collapse:collapse; }
+.tbl thead tr { background:var(--gdim); }
+.tbl th { font-family:var(--mono); font-size:10px; color:var(--gold); padding:9px 12px; text-align:left; font-weight:700; letter-spacing:1px; border-bottom:1px solid var(--gbdr); }
+.tbl tbody tr:nth-child(odd)  { background:var(--bg3); }
+.tbl tbody tr:nth-child(even) { background:var(--bg2); }
+.tbl tbody tr:hover { background:rgba(212,160,23,0.04); }
+.tbl td { padding:10px 12px; font-size:13px; color:var(--white); border-bottom:0.5px solid var(--border); }
+.tbl td:first-child { font-family:var(--mono); font-size:10px; font-weight:700; color:var(--gold); border-left:3px solid var(--gold); }
+
+/* Layouts */
+.g2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.g3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; }
+.g4 { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+.tc { display:grid; grid-template-columns:1fr 1fr; gap:16px; flex:1; overflow:hidden; }
+.col { display:flex; flex-direction:column; gap:7px; overflow:hidden; }
+
+/* Lists */
+.bl { list-style:none; display:flex; flex-direction:column; gap:5px; }
+.bl li { display:flex; align-items:flex-start; gap:10px; font-size:13px; color:var(--dim); line-height:1.55; }
+.bl li::before { content:''; display:block; width:4px; height:4px; background:var(--gold); border-radius:50%; margin-top:6px; flex-shrink:0; }
+
+/* Doc list */
+.dl { display:flex; flex-direction:column; gap:7px; }
+.di { display:flex; align-items:flex-start; gap:12px; }
+.dn { font-family:var(--mono); font-size:11px; font-weight:700; color:var(--gold); background:var(--gdim); border:0.5px solid var(--gbdr); border-radius:5px; width:28px; height:28px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.dt { font-size:13px; color:var(--white); font-weight:500; }
+.dw { font-family:var(--mono); font-size:9px; color:var(--gold); margin-top:2px; }
+
+/* Leg list */
+.ll { display:flex; flex-direction:column; gap:6px; }
+.li { display:flex; align-items:center; gap:14px; padding:9px 12px; background:var(--bg3); border:0.5px solid var(--border); border-radius:6px; transition:border-color 0.2s; }
+.li:hover { border-color:var(--gbdr); }
+.ln { font-family:var(--mono); font-size:9px; color:var(--gold); background:var(--gdim); border:0.5px solid var(--gbdr); border-radius:4px; padding:5px 9px; white-space:nowrap; flex-shrink:0; text-align:center; min-width:126px; }
+.lna { font-size:13px; color:var(--white); font-weight:500; }
+.ld  { font-size:11px; color:var(--muted); margin-top:1px; }
+
+/* STČ */
+.sf { display:flex; gap:5px; margin-bottom:10px; flex-shrink:0; }
+.sb { font-family:var(--mono); font-size:9px; padding:4px 11px; border:0.5px solid var(--border); border-radius:20px; background:none; color:var(--muted); cursor:pointer; transition:all 0.2s; }
+.sb:hover, .sb.on { border-color:var(--gold); color:var(--gold); background:var(--gdim); }
+.sg { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; overflow-y:auto; flex:1; }
+.sg::-webkit-scrollbar { width:3px; }
+.sg::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+.si { background:var(--bg3); border:0.5px solid var(--border); border-radius:5px; padding:7px 10px; transition:all 0.2s; }
+.si.hi { border-color:rgba(212,160,23,0.4); background:var(--gdim); }
+.si.hd { opacity:0.15; filter:grayscale(1); }
+.si-n { font-family:var(--mono); font-size:9px; color:var(--gold); }
+.si-l { font-size:12px; color:var(--white); margin-top:2px; line-height:1.3; }
+
+/* Scroll */
+.scr { overflow-y:auto; flex:1; padding-right:4px; }
+.scr::-webkit-scrollbar { width:3px; }
+.scr::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+/* Zones container */
+.zones { display:flex; flex-direction:column; gap:5px; flex:1; }
+
+
+
+/* ── Velení zdravotnické složky ── */
+.vest { display:inline-flex; align-items:center; gap:6px; font-family:var(--mono); font-size:9px; font-weight:700; padding:3px 9px; border-radius:4px; letter-spacing:1px; }
+.vest-vzs { background:#1a4d1a; color:#a0e0a0; border:1px solid #2a6d2a; }
+.vest-vl  { background:#7a1010; color:#f0a0a0; border:1px solid #a02020; }
+.vest-vo  { background:#1a3a6d; color:#a0c0f0; border:1px solid #2a4d8d; }
+.vest-tr  { background:#6d5a10; color:#f0d080; border:1px solid #8d7520; }
+.cmd-row { display:flex; align-items:stretch; gap:0; border-radius:6px; overflow:hidden; cursor:pointer; transition:all 0.2s; border:0.5px solid var(--border); background:var(--bg3); margin-bottom:6px; }
+.cmd-row:hover, .cmd-row.open { border-color:var(--gold); background:var(--gdim); }
+.cmd-badge { width:200px; flex-shrink:0; padding:12px 14px; display:flex; align-items:center; }
+.cmd-body { flex:1; padding:12px 14px 12px 0; }
+.cmd-m { font-size:13px; color:var(--white); font-weight:500; line-height:1.4; }
+.cmd-d { font-size:12px; color:var(--dim); margin-top:7px; line-height:1.55; display:none; border-top:0.5px solid var(--border); padding-top:7px; }
+.cmd-row.open .cmd-d { display:block; }
+.cmd-h { font-size:9px; color:var(--faint); font-family:var(--mono); margin-top:3px; }
+.cmd-row.open .cmd-h { display:none; }
+
+/* ── Summary slide ── */
+.sum-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; flex:1; overflow-y:auto; padding-right:4px; }
+.sum-grid::-webkit-scrollbar { width:3px; }
+.sum-grid::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+.sum-box { background:var(--bg3); border:0.5px solid var(--border); border-left:3px solid var(--gold); border-radius:6px; padding:10px 13px; }
+.sum-h { font-family:var(--mono); font-size:10px; font-weight:700; color:var(--gold); letter-spacing:1px; margin-bottom:6px; }
+.sum-l { list-style:none; display:flex; flex-direction:column; gap:4px; }
+.sum-l li { display:flex; align-items:flex-start; gap:7px; font-size:11.5px; color:var(--dim); line-height:1.45; }
+.sum-l li::before { content:'▸'; color:var(--gold); flex-shrink:0; font-size:10px; }
+.sum-l li b { color:var(--white); font-weight:500; }
+
+/* ═══ NAV ═══ */
+.nav {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:8px 48px; border-top:0.5px solid var(--border);
+  background:var(--bg); flex-shrink:0;
+}
+.nb {
+  font-family:var(--mono); font-size:10px; color:var(--muted);
+  background:none; border:0.5px solid var(--border); border-radius:4px;
+  padding:6px 18px; cursor:pointer; transition:all 0.2s; min-width:80px;
+}
+.nb:hover:not(:disabled) { color:var(--gold); border-color:var(--gold); background:var(--gdim); }
+.nb:disabled { opacity:0.2; cursor:default; }
+.nc { display:flex; flex-direction:column; align-items:center; gap:6px; }
+.dots { display:flex; gap:4px; flex-wrap:wrap; justify-content:center; max-width:500px; }
+.dot { width:5px; height:5px; border-radius:50%; background:var(--border); cursor:pointer; transition:background 0.2s, transform 0.2s; }
+.dot:hover { transform:scale(1.5); }
+.dot.on { background:var(--gold); transform:scale(1.3); box-shadow:0 0 5px rgba(212,160,23,0.4); }
+.dot.sb-dot { background:transparent; border:0.5px solid var(--border); border-radius:2px; width:4px; height:4px; cursor:default; }
+.ni { font-family:var(--mono); font-size:8px; color:var(--muted); }
+
+/* reveal hint */
+.rh { display:flex; gap:5px; align-items:center; position:absolute; bottom:50px; right:18px; z-index:5; }
+.rd { width:6px; height:6px; border-radius:50%; background:var(--border); transition:background 0.3s; }
+.rd.done { background:var(--gold); }
+
+/* ═══ RESPONSIVE ═══ */
+@media (max-width: 900px) {
+  .slide { padding: 24px 28px 16px; }
+  .hdr, .nav { padding-left: 20px; padding-right: 20px; }
+  .ttl { font-size: 22px; }
+  .sec-title { font-size: 34px; }
+  .tc, .g2 { grid-template-columns: 1fr; }
+  .g3 { grid-template-columns: 1fr 1fr; }
+  .irow-k { width: 110px; }
+}
+@media (max-width: 600px) {
+  .slide { padding: 16px 16px 12px; }
+  .hdr, .nav { padding-left: 12px; padding-right: 12px; }
+  .ttl { font-size: 18px; }
+  .sec-title { font-size: 26px; }
+  .tc, .g2, .g3 { grid-template-columns: 1fr; }
+  .g4 { grid-template-columns: 1fr 1fr; }
+  .irow { flex-direction: column; }
+  .irow-k { width: 100%; padding: 8px 12px 2px; }
+  .irow-v { padding: 4px 12px 10px; }
+  .ll .li { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .sg { grid-template-columns: 1fr 1fr; }
+  .hdr-mid { display: none; }
+}
+@media (max-width: 400px) {
+  .g4 { grid-template-columns: 1fr 1fr; }
+  .sg { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- PASSWORD -->
+<div id="pw">
+  <div class="pw-logo">IZS · PŘEDSTÁTNICOVÝ KURZ</div>
+  <div class="pw-title">Integrovaný<br>záchranný systém</div>
+  <div class="pw-sub">Urgentní medicína · Záchranářský program</div>
+  <div class="pw-bar"></div>
+  <div class="pw-label">Přístupové heslo</div>
+  <input type="password" id="pwi" class="pw-input" placeholder="••••••" autocomplete="off" maxlength="32">
+  <div class="pw-error" id="pwe"></div>
+  <button class="pw-btn" onclick="login()">VSTOUPIT →</button>
+  <div class="pw-hint">Heslo obdržíte od vyučujícího · Enter pro potvrzení</div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <div class="prog"><div class="prog-fill" id="pf"></div></div>
+  <div class="hdr">
+    <div class="hdr-logo">IZS</div>
+    <div class="hdr-mid" id="hm"></div>
+    <div class="hdr-num"><b id="hc">1</b> / <span id="ht"></span></div>
+  </div>
+  <div class="area" id="area">
+
+  <!-- ══ 00: Vznik IZS — section ══ -->
+  <div class="slide sec-slide active" data-section="Vznik IZS">
+    <svg class="sec-bg" viewBox="0 0 300 300" width="380" height="380" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="150" cy="150" r="120" fill="none" stroke="#d4a017" stroke-width="1"/>
+      <circle cx="150" cy="150" r="80" fill="none" stroke="#d4a017" stroke-width="0.6"/>
+      <circle cx="150" cy="150" r="40" fill="none" stroke="#d4a017" stroke-width="0.4"/>
+      <line x1="30" y1="150" x2="270" y2="150" stroke="#d4a017" stroke-width="0.4"/>
+      <line x1="150" y1="30" x2="150" y2="270" stroke="#d4a017" stroke-width="0.4"/>
+      <line x1="65" y1="65" x2="235" y2="235" stroke="#d4a017" stroke-width="0.3"/>
+      <line x1="235" y1="65" x2="65" y2="235" stroke="#d4a017" stroke-width="0.3"/>
+    </svg>
+    <div class="sec-inner">
+      <div class="sec-part">ČÁST 01 / 08</div>
+      <div class="sec-title">Vznik a <em>kontext</em> IZS</div>
+      <div class="sec-line"></div>
+      <div class="sec-desc"><b>Proč IZS vznikl</b> · Kde stojí v bezpečnostním systému státu · Co koordinuje a kdy se použije</div>
+    </div>
+  </div>
+
+  <!-- ══ 01: Proč IZS ══ -->
+  <div class="slide" data-section="Vznik IZS">
+    <div class="lbl">Vznik a historie</div>
+    <div class="ttl">Proč IZS existuje?</div>
+    <div class="bar"></div>
+    <div class="tc" style="flex:1;overflow:hidden;">
+      <div class="col">
+        <div class="card"><div class="card-t">Důvod vzniku</div><div class="card-b">Složité havárie, nehody a živelní pohromy vyžadují spolupráci více subjektů najednou. Cíl: aby nikdo nebyl opomenut — a vzájemně si nikdo nepřekážel.<br><br>Naplňuje <b style="color:var(--gold)">ústavní právo občana</b> na pomoc při ohrožení zdraví nebo života.</div></div>
+        <div class="hbox" style="font-size:11px;">IZS není instituce, úřad ani právnická osoba. Je to <b>systém spolupráce a koordinace</b> — OPIS fungují nepřetržitě i mimo MU.</div>
+      </div>
+      <div class="col">
+        <div class="sub" style="margin-bottom:6px;">Historické milníky</div>
+        <div class="irow open"><div class="irow-a"></div><div class="irow-k">1993</div><div class="irow-v"><div class="irow-m">Myšlenka IZS</div><div class="irow-d">Usnesení vlády č. 246 — vznik konceptu koordinovaného záchranářského systému.</div></div></div>
+        <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">1997</div><div class="irow-v"><div class="irow-m">Povodně na Moravě</div><div class="irow-d">Prokázaly diametrální rozdíly mezi okresy s funkčními havarijními komisemi a ostatními. Zelená pro princip IZS.</div><div class="irow-h">klikni →</div></div></div>
+        <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">2001</div><div class="irow-v"><div class="irow-m">Zákon č. 239/2000 Sb.</div><div class="irow-d">IZS zakotven v právu — účinný od 1. 1. 2001. HZS ČR jako gestor IZS.</div><div class="irow-h">klikni →</div></div></div>
+        <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">2002</div><div class="irow-v"><div class="irow-m">Povodně 2002 — první velká zkouška</div><div class="irow-d">Dodnes referenční bod pro HZS ČR i ZZS. Potvrdily funkčnost principu IZS.</div><div class="irow-h">klikni →</div></div></div>
+      </div>
+    </div>
+    <div class="foot">§ 2 písm. a), § 3 zákona č. 239/2000 Sb.</div>
+  </div>
+
+  <!-- ══ 02: IZS v bezp. systému ══ -->
+  <div class="slide" data-section="Vznik IZS">
+    <div class="lbl">Kontext</div>
+    <div class="ttl">IZS v bezpečnostním systému ČR</div>
+    <div class="bar"></div>
+    <div class="g2" style="flex:1;gap:10px;">
+      <div class="cc" onclick="tc(this,event)"><div class="cc-ico">🏛️</div><div class="cc-t">Vnitřní bezpečnost</div><div class="cc-s">Ochrana demokratických základů, veřejný pořádek</div><div class="cc-d">PČR jako základní složka IZS — veřejný pořádek na místě MU, regulace pohybu osob.</div></div>
+      <div class="cc open" onclick="tc(this,event)"><div class="cc-ico">🚨</div><div class="cc-t">Ochrana obyvatelstva ★</div><div class="cc-s">Primární pilíř IZS — životy, zdraví a majetek při MU</div><div class="cc-d">HZS ČR, ZZS, JPO — záchranné a likvidační práce, ochrana obyvatelstva, varování a evakuace.</div></div>
+      <div class="cc" onclick="tc(this,event)"><div class="cc-ico">🌐</div><div class="cc-t">Zahraniční politika</div><div class="cc-s">Prosazování zájmů ČR v mezinárodním společenství</div><div class="cc-d">IZS se dotýká tohoto pilíře pouze okrajově — USAR týmy a humanitární pomoc v zahraničí přes MZV. Není primárním pilířem IZS.</div></div>
+      <div class="cc" onclick="tc(this,event)"><div class="cc-ico">🛡️</div><div class="cc-t">Obranná politika</div><div class="cc-s">Svrchovanost, územní celistvost, vnější ohrožení</div><div class="cc-d">AČR jako ostatní složka IZS. IZS funguje i za válečného stavu.</div></div>
+    </div>
+    <div class="hbox" style="margin-top:8px;font-size:11px;">IZS primárně patří do pilíře <b>ochrany obyvatelstva</b> a <b>vnitřní bezpečnosti</b> — v oblasti mezinárodní pomoci se dotýká i obranné politiky.</div>
+    <div class="foot">Bezpečnostní strategie ČR · zákon č. 239/2000 Sb.</div>
+  </div>
+
+  <!-- ══ 03: Základní pojmy — section ══ -->
+  <div class="slide sec-slide" data-section="Základní pojmy">
+    <svg class="sec-bg" viewBox="0 0 300 300" width="360" height="360" xmlns="http://www.w3.org/2000/svg">
+      <rect x="30" y="30" width="240" height="240" fill="none" stroke="#d4a017" stroke-width="0.8"/>
+      <rect x="70" y="70" width="160" height="160" fill="none" stroke="#d4a017" stroke-width="0.5"/>
+      <rect x="110" y="110" width="80" height="80" fill="none" stroke="#d4a017" stroke-width="0.4"/>
+      <line x1="30" y1="30" x2="270" y2="270" stroke="#d4a017" stroke-width="0.3"/>
+      <line x1="270" y1="30" x2="30" y2="270" stroke="#d4a017" stroke-width="0.3"/>
+    </svg>
+    <div class="sec-inner">
+      <div class="sec-part">ČÁST 02 / 08</div>
+      <div class="sec-title">Základní <em>pojmy</em></div>
+      <div class="sec-line"></div>
+      <div class="sec-desc"><b>Mimořádná událost</b> · Krizová situace · Záchranné a likvidační práce · Vzájemný vztah pojmů</div>
+    </div>
+  </div>
+
+  <!-- ══ 04: Mimořádná událost ══ -->
+  <div class="slide" data-section="Základní pojmy">
+    <div class="lbl">Základní pojmy</div>
+    <div class="ttl">Mimořádná událost</div>
+    <div class="bar"></div>
+    <div class="hbox" style="margin-bottom:12px;">= škodlivé působení sil a jevů vyvolaných <b>činností člověka, přírodními vlivy nebo havárií</b> — ohrožuje život, zdraví, majetek nebo životní prostředí — vyžaduje ZaLP</div>
+    <div class="g3" style="margin-bottom:10px;">
+      <div class="card"><div class="card-t">🏭 Činností člověka</div><div class="card-b">průmyslová havárie<br>dopravní nehoda<br>teroristický útok</div></div>
+      <div class="card"><div class="card-t">🌊 Přírodními vlivy</div><div class="card-b">povodeň<br>vichřice<br>zemětřesení</div></div>
+      <div class="card"><div class="card-t">☣️ Havárií</div><div class="card-b">únik nebezpečné látky<br>výbuch<br>radiační havárie</div></div>
+    </div>
+    <div class="g2">
+      <div class="card"><div class="card-t">⚡ Záchranné práce</div><div class="card-b">Odvrácení nebo omezení bezprostředního působení rizik — přerušení příčin ohrožení.</div></div>
+      <div class="card"><div class="card-t">🔧 Likvidační práce</div><div class="card-b">Odstranění následků způsobených mimořádnou událostí.</div></div>
+    </div>
+    <div class="foot">§ 2 písm. b), c), d) zákona č. 239/2000 Sb.</div>
+  </div>
+
+  <!-- ══ 05: Krizová situace ══ -->
+  <div class="slide" data-section="Základní pojmy">
+    <div class="lbl">Základní pojmy</div>
+    <div class="ttl">Krizová situace vs. mimořádná událost</div>
+    <div class="bar"></div>
+    <div class="tc" style="flex:1;">
+      <div class="card" style="height:fit-content;"><div class="card-t">📌 Mimořádná událost</div><div class="card-b">Škodlivé působení sil — ohrožuje život, zdraví, majetek nebo životní prostředí — vyžaduje ZaLP.<br><br><span style="font-family:var(--mono);font-size:9px;color:var(--faint);">zákon č. 239/2000 Sb.</span></div></div>
+      <div class="card" style="height:fit-content;"><div class="card-t">🔴 Krizová situace</div><div class="card-b">Mimořádná událost + <b style="color:var(--gold)">vyhlášený krizový stav</b>.<br><br>Nebo: narušení KI / jiné nebezpečí, při nichž je vyhlášen krizový stav.<br><br><span style="font-family:var(--mono);font-size:9px;color:var(--faint);">zákon č. 240/2000 Sb.</span></div></div>
+    </div>
+    <div class="hbox" style="margin-top:14px;text-align:center;">Každá krizová situace je mimořádnou událostí —<br>ale ne každá mimořádná událost je krizovou situací.</div>
+    <div class="g2" style="margin-top:12px;">
+      <div class="hbox grn" style="font-size:11px;">✅ <b>MU bez krizového stavu:</b> dopravní nehoda, lokální požár, únik látky — řeší složky IZS běžnými prostředky.</div>
+      <div class="hbox red" style="font-size:11px;">🔴 <b>Krizová situace:</b> rozsáhlé povodně 2002, COVID-19 — vyhlášen krizový stav, zapojeny mimořádné pravomoci.</div>
+    </div>
+    <div class="foot">§ 2 písm. b) zákona č. 239/2000 Sb. · § 2 písm. b), c) zákona č. 240/2000 Sb. (krizový zákon)</div>
+  </div>
+
+  <!-- ══ 06: Krizové stavy — section ══ -->
+  <div class="slide sec-slide" data-section="Krizové stavy">
+    <svg class="sec-bg" viewBox="0 0 300 300" width="360" height="360" xmlns="http://www.w3.org/2000/svg">
+      <polygon points="150,20 280,90 280,210 150,280 20,210 20,90" fill="none" stroke="#d4a017" stroke-width="0.8"/>
+      <polygon points="150,55 245,110 245,190 150,245 55,190 55,110" fill="none" stroke="#d4a017" stroke-width="0.5"/>
+      <polygon points="150,90 210,125 210,175 150,210 90,175 90,125" fill="none" stroke="#d4a017" stroke-width="0.4"/>
+      <circle cx="150" cy="150" r="8" fill="none" stroke="#d4a017" stroke-width="0.5"/>
+    </svg>
+    <div class="sec-inner">
+      <div class="sec-part">ČÁST 03 / 08</div>
+      <div class="sec-title">Krizové <em>stavy</em></div>
+      <div class="sec-line"></div>
+      <div class="sec-desc"><b>Stav nebezpečí</b> · <b>Nouzový stav</b> · Stav ohrožení státu · Válečný stav · BRS a krizové štáby</div>
+    </div>
+  </div>
+
+  <!-- ══ 07: Přehled krizových stavů ══ -->
+  <div class="slide" data-section="Krizové stavy">
+    <div class="lbl">Krizové stavy</div>
+    <div class="ttl">Přehled krizových stavů</div>
+    <div class="bar"></div>
+    <div class="sub">Čtyři krizové stavy podle závažnosti — stupňují se zdola nahoru. Vyšší stav = větší pravomoci státu i větší omezení práv.</div>
+    <table class="tbl">
+      <thead><tr><th>Stav</th><th>Kdo vyhlašuje</th><th>Územní rozsah</th><th>Max. doba</th></tr></thead>
+      <tbody>
+        <tr><td>Stav nebezpečí</td><td>Hejtman kraje</td><td>Kraj / část kraje</td><td>30 dní (+souhlas vlády)</td></tr>
+        <tr><td>Nouzový stav</td><td>Vláda ČR</td><td>Stát / část státu</td><td>30 dní (+souhlas PS)</td></tr>
+        <tr><td>Stav ohrožení státu</td><td>Parlament ČR — obě komory na návrh vlády</td><td>Stát</td><td>Není stanovena</td></tr>
+        <tr><td>Válečný stav</td><td>Parlament ČR</td><td>Stát</td><td>Bez omezení</td></tr>
+      </tbody>
+    </table>
+    <div class="hbox grn" style="margin-top:12px;font-size:12px;">📈 <b>Logika eskalace:</b> nestačí-li nižší stav, přechází se na vyšší. Stav nebezpečí (kraj) → nouzový stav (vláda) → stav ohrožení / válečný stav (Parlament). Čím vyšší stav, tím širší možnosti omezení práv a povinností.</div>
+    <div class="hbox" style="margin-top:8px;font-size:11px;">⚠️ Pozor na záměnu: <b>stav nebezpečí</b> vyhlašuje hejtman (krajská úroveň), <b>nouzový stav</b> vláda (celostátní). Toto je častá zkušební otázka.</div>
+    <div class="foot">zákon č. 240/2000 Sb. · ústavní zákon č. 110/1998 Sb. o bezpečnosti ČR · Ústava ČR č. 1/1993 Sb.</div>
+  </div>
+
+  <!-- ══ 08: Stav nebezpečí ══ -->
+  <div class="slide" data-section="Krizové stavy">
+    <div class="lbl">Krizové stavy — detail</div>
+    <div class="ttl">Stav nebezpečí</div>
+    <div class="bar"></div>
+    <div class="hbox" style="margin-bottom:10px;font-size:11px;">Podmínky — <b>všechny tři současně:</b> ohroženy životy/zdraví/majetek/životní prostředí · intenzita NEDOSAHUJE značného rozsahu · nelze řešit běžnou činností</div>
+    <div class="irow open"><div class="irow-a"></div><div class="irow-k">Vyhlašuje</div><div class="irow-v"><div class="irow-m">Hejtman (primátor hl. m. Prahy) pro území kraje nebo jeho část</div></div></div>
+    <div class="irow"><div class="irow-a"></div><div class="irow-k">Max. doba</div><div class="irow-v"><div class="irow-m">30 dní — prodloužení pouze se souhlasem vlády</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">Eskalace</div><div class="irow-v"><div class="irow-m">Nestačí-li → hejtman žádá vládu o nouzový stav</div><div class="irow-d">Platnost krizových opatření hejtmana končí dnem vyhlášení nouzového stavu, pokud vláda nerozhodne jinak.</div><div class="irow-h">klikni →</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">Pravomoci</div><div class="irow-v"><div class="irow-m">Hejtman může nařídit pracovní výpomoc, poskytnutí věcných prostředků, evakuaci</div><div class="irow-d">Krizová opatření na úrovni kraje — omezení vstupu do oblasti, nasazení složek IZS, využití sil a prostředků kraje. ZZS funguje v plném režimu.</div><div class="irow-h">klikni →</div></div></div>
+    <div class="irow"><div class="irow-a"></div><div class="irow-k">Příklad</div><div class="irow-v"><div class="irow-m" style="color:var(--muted);font-style:italic;">Rozsáhlý lesní požár ohrožující obec, průmyslová havárie středního rozsahu, lokální povodeň</div></div></div>
+    <div class="foot">§ 3 zákona č. 240/2000 Sb.</div>
+  </div>
+
+  <!-- ══ 09: Nouzový stav ══ -->
+  <div class="slide" data-section="Krizové stavy">
+    <div class="lbl">Krizové stavy — detail</div>
+    <div class="ttl">Nouzový stav</div>
+    <div class="bar"></div>
+    <div class="sub">Navazuje na stav nebezpečí — ohrožení ve ZNAČNÉM rozsahu</div>
+    <div class="irow open"><div class="irow-a"></div><div class="irow-k">Podmínky</div><div class="irow-v"><div class="irow-m">Živelní pohromy, průmyslové havárie, nehody — ve značném rozsahu ohrožují životy, zdraví, majetkové hodnoty nebo vnitřní pořádek</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">Vyhlašuje</div><div class="irow-v"><div class="irow-m">Vláda ČR · max. 30 dní (+souhlas PS)</div><div class="irow-d">Při nebezpečí z prodlení může vyhlásit předseda vlády — vláda musí potvrdit nebo zrušit do 24 hodin.</div><div class="irow-h">klikni →</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">Navíc vs. stav neb.</div><div class="irow-v"><div class="irow-m">Pracovní povinnost, nasazení vojáků, přednostní zásobování ZZS</div><div class="irow-d">Pracovní povinnost a výpomoc, nasazení vojáků v činné službě a jednotek PO, přednostní zásobování ZZS a složek IZS pohonnými hmotami, léčivy a zdravotnickým materiálem. Možnost zákazu vstupu na postižené území.</div><div class="irow-h">klikni →</div></div></div>
+    <div class="irow"><div class="irow-a"></div><div class="irow-k">Příklad</div><div class="irow-v"><div class="irow-m" style="color:var(--muted);font-style:italic;">Povodně 1997, povodně 2002, COVID-19 jaro 2020</div></div></div>
+    <div class="foot">Ústavní zákon č. 110/1998 Sb. o bezpečnosti ČR</div>
+  </div>
+
+  <!-- ══ 10: Stav ohrožení státu ══ -->
+  <div class="slide" data-section="Krizové stavy">
+    <div class="lbl">Krizové stavy — detail</div>
+    <div class="ttl">Stav ohrožení státu</div>
+    <div class="bar"></div>
+    <div class="irow open"><div class="irow-a"></div><div class="irow-k">Podmínky</div><div class="irow-v"><div class="irow-m">Bezprostřední ohrožení svrchovanosti státu nebo územní celistvosti nebo demokratických základů státu</div></div></div>
+    <div class="irow"><div class="irow-a"></div><div class="irow-k">Vyhlašuje</div><div class="irow-v"><div class="irow-m">Parlament ČR — obě komory (PS i Senát) na návrh vlády · bez časového limitu</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">Navíc vs. nouzový</div><div class="irow-v"><div class="irow-m">Omezení vstupu cizinců, kontrola jaderných materiálů</div><div class="irow-d">Omezení vstupu na území ČR. Zvýšená kontrola jaderných materiálů, chemických a biologických látek. Ekonomická opatření — zákazy převodů do zahraničí.</div><div class="irow-h">klikni →</div></div></div>
+    <div class="irow"><div class="irow-a"></div><div class="irow-k">Příklad</div><div class="irow-v"><div class="irow-m" style="color:var(--muted);font-style:italic;">Přímé vojenské ohrožení ČR nebo sousedního státu NATO</div></div></div>
+    <div class="foot">Ústavní zákon č. 110/1998 Sb. o bezpečnosti ČR</div>
+  </div>
+
+  <!-- ══ 11: Válečný stav ══ -->
+  <div class="slide" data-section="Krizové stavy">
+    <div class="lbl">Krizové stavy — detail</div>
+    <div class="ttl">Válečný stav</div>
+    <div class="bar"></div>
+    <div class="sub">Nejvyšší krizový stav — reaguje na vojenské napadení nebo plnění spojeneckých závazků</div>
+    <div class="irow open"><div class="irow-a"></div><div class="irow-k">Podmínky</div><div class="irow-v"><div class="irow-m">ČR je napadena nebo je třeba plnit mezinárodní smluvní závazky o společné obraně proti napadení</div><div class="irow-d">Týká se zejména čl. 5 Washingtonské smlouvy (NATO) — princip kolektivní obrany: útok na jednoho člena je útokem na všechny.</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">Vyhlašuje</div><div class="irow-v"><div class="irow-m">Parlament ČR — obě komory, bez časového omezení</div><div class="irow-d">O vyhlášení válečného stavu rozhoduje Parlament dle čl. 43 Ústavy. K přijetí je třeba souhlas nadpoloviční většiny všech poslanců i senátorů.</div><div class="irow-h">klikni →</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">Pravomoci</div><div class="irow-v"><div class="irow-m">Nejširší omezení práv, přechod na válečné hospodářství, branná povinnost</div><div class="irow-d">Aktivace všech nástrojů obrany státu, mobilizace ozbrojených sil, rozsáhlá hospodářská opatření. Velení může přejít na vojenské orgány.</div><div class="irow-h">klikni →</div></div></div>
+    <div class="hbox red" style="margin:12px 0;">⚠️ <b>Klíčové pro záchranáře:</b> IZS funguje i za válečného stavu — záchranné práce, požáry a hromadná postižení osob nastávají i ve válce. Ústavní právo na ochranu života a zdraví nezaniká. ZZS poskytuje péči nepřetržitě.</div>
+    <div class="foot">Ústava ČR č. 1/1993 Sb. čl. 43 · zákon č. 239/2000 Sb. § 33 odst. 2</div>
+  </div>
+
+  <!-- ══ 12: BRS ══ -->
+  <div class="slide" data-section="Krizové stavy">
+    <div class="lbl">Orgány krizového řízení</div>
+    <div class="ttl">BRS a krizové štáby</div>
+    <div class="bar"></div>
+    <div class="irow open"><div class="irow-a"></div><div class="irow-k">BRS</div><div class="irow-v"><div class="irow-m">Bezpečnostní rada státu — stálý poradní orgán bezpečnostní politiky</div><div class="irow-d">Stálý poradní orgán bezpečnostní politiky — NENÍ operativním orgánem pro řešení MU. Předseda: předseda vlády. 6 pracovních výborů: zahraniční bezpečnost, obranné plánování, vnitřní bezpečnost, civilní nouzové plánování, zpravodajství, kybernetická bezpečnost.</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">ÚKŠ</div><div class="irow-v"><div class="irow-m">Ústřední krizový štáb — pracovní orgán vlády pro řešení KS</div><div class="irow-d">Aktivuje předseda vlády při krizové situaci nebo vážné hrozbě. Složení stanoví Statut ÚKŠ (náměstci ministrů, GŘ HZS, policejní prezident, náčelník GŠ AČR a další).</div><div class="irow-h">klikni →</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">KŠ kraje / ORP</div><div class="irow-v"><div class="irow-m">Pracovní orgán hejtmana / starosty ORP pro řešení KS</div><div class="irow-d">Svolává se při krizových stavech nebo vyhlášení ZVLÁŠTNÍHO stupně poplachu. ZZS má zástupce v krizovém štábu kraje.</div><div class="irow-h">klikni →</div></div></div>
+    <div class="foot">zákon č. 240/2000 Sb. § 24, § 24a, § 24b</div>
+  </div>
+
+  <!-- ══ 13: IZS a složky — section ══ -->
+  <div class="slide sec-slide" data-section="IZS a složky">
+    <svg class="sec-bg" viewBox="0 0 300 300" width="360" height="360" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="150" cy="150" r="110" fill="none" stroke="#d4a017" stroke-width="0.8"/>
+      <circle cx="110" cy="120" r="50" fill="none" stroke="#d4a017" stroke-width="0.5"/>
+      <circle cx="190" cy="120" r="50" fill="none" stroke="#d4a017" stroke-width="0.5"/>
+      <circle cx="150" cy="185" r="50" fill="none" stroke="#d4a017" stroke-width="0.5"/>
+      <circle cx="150" cy="150" r="15" fill="none" stroke="#d4a017" stroke-width="0.8"/>
+    </svg>
+    <div class="sec-inner">
+      <div class="sec-part">ČÁST 04 / 08</div>
+      <div class="sec-title">IZS — definice a <em>složky</em></div>
+      <div class="sec-line"></div>
+      <div class="sec-desc"><b>Zákonná definice IZS</b> · Základní složky · Ostatní složky · ZZS v systému</div>
+    </div>
+  </div>
+
+  <!-- ══ 14: IZS definice ══ -->
+  <div class="slide" data-section="IZS a složky">
+    <div class="lbl">Definice a právní základ</div>
+    <div class="ttl">Integrovaný záchranný systém</div>
+    <div class="bar"></div>
+    <div class="hbox" style="margin-bottom:12px;font-size:13px;">= koordinovaný postup složek při přípravě na MU a při provádění záchranných a likvidačních prací</div>
+    <div class="hbox grn" style="margin-bottom:14px;font-size:12px;">IZS se použije, pokud ZaLP provádějí současně <b>dvě a více složek</b></div>
+    <div class="ll">
+      <div class="li"><div class="ln">239/2000 Sb.</div><div><div class="lna">Zákon o IZS</div><div class="ld">Definice, složky, OPIS, dokumentace, ZaLP</div></div></div>
+      <div class="li"><div class="ln">240/2000 Sb.</div><div><div class="lna">Krizový zákon</div><div class="ld">Krizové stavy, orgány KŘ, kritická infrastruktura</div></div></div>
+      <div class="li"><div class="ln">328/2001 Sb.</div><div><div class="lna">Vyhláška o IZS</div><div class="ld">Koordinace, stupně poplachu, dokumentace</div></div></div>
+      <div class="li"><div class="ln">110/1998 Sb.</div><div><div class="lna">Ústavní zákon o bezpečnosti ČR</div><div class="ld">Nouzový stav, stav ohrožení státu</div></div></div>
+      <div class="li"><div class="ln">374/2011 Sb.</div><div><div class="lna">Zákon o ZZS</div><div class="ld">ZZS jako základní složka IZS</div></div></div>
+    </div>
+    <div class="foot">§ 2 písm. a), § 3 zákona č. 239/2000 Sb.</div>
+  </div>
+
+  <!-- ══ 15: Základní složky ══ -->
+  <div class="slide" data-section="IZS a složky">
+    <div class="lbl">Složky IZS</div>
+    <div class="ttl">Základní složky IZS</div>
+    <div class="bar"></div>
+    <div class="sub">Klikni na složku pro detail ↓</div>
+    <div class="g2" style="flex:1;gap:10px;">
+      <div class="cc" onclick="tc(this,event)"><div class="cc-ico">🔥</div><div class="cc-t">HZS ČR <span class="badge">150</span></div><div class="cc-s">Hasičský záchranný sbor České republiky</div><div class="cc-d">Jednotky HZS krajů, Záchranný útvar HZS ČR, HZS podniků. Zajišťuje nepřetržitou pohotovost, koordinuje ZaLP, provozuje KOPIS a NOPIS.</div></div>
+      <div class="cc" onclick="tc(this,event)"><div class="cc-ico">🚒</div><div class="cc-t">JPO <span class="badge">150</span></div><div class="cc-s">Jednotky požární ochrany — plošné pokrytí</div><div class="cc-d">Jednotky zařazené do plošného pokrytí kraje — profesionální i dobrovolné SDH obcí. Rozmístěny po celém území ČR.</div></div>
+      <div class="cc" onclick="tc(this,event)"><div class="cc-ico">🚑</div><div class="cc-t">ZZS <span class="badge">155</span></div><div class="cc-s">Zdravotnická záchranná služba</div><div class="cc-d">Krajské ZZS — přednemocniční neodkladná péče. Na místě zásahu podléhá veliteli zásahu, medicínská rozhodnutí zůstávají v kompetenci ZZS. Při HPO aktivuje traumatologický plán.</div></div>
+      <div class="cc" onclick="tc(this,event)"><div class="cc-ico">👮</div><div class="cc-t">PČR <span class="badge">158</span></div><div class="cc-s">Policie České republiky</div><div class="cc-d">Krajská ředitelství PČR, útvary s celorepublikovou působností. Zajišťuje veřejný pořádek, uzavření místa zásahu, regulaci pohybu osob.</div></div>
+    </div>
+    <div class="foot">§ 4 odst. 1 zákona č. 239/2000 Sb.</div>
+  </div>
+
+  <!-- ══ 16: Ostatní složky ══ -->
+  <div class="slide" data-section="IZS a složky">
+    <div class="lbl">Složky IZS</div>
+    <div class="ttl">Ostatní složky IZS</div>
+    <div class="bar"></div>
+    <div class="hbox" style="margin-bottom:12px;font-size:11px;"><b>Plánovaná pomoc na vyžádání</b> = předem písemně dohodnutý způsob poskytnutí pomoci. Ostatní složky nejsou automaticky k dispozici — musí být předem smluvně zajištěny a povolány.</div>
+    <div class="scr">
+      <ul class="bl">
+        <li>Vyčleněné síly a prostředky ozbrojených sil</li>
+        <li>Ostatní ozbrojené bezpečnostní sbory (Vězeňská služba ČR)</li>
+        <li>Ostatní záchranné sbory (Báňská záchranná služba)</li>
+        <li>Orgány ochrany veřejného zdraví (hygienická služba)</li>
+        <li>Havarijní, pohotovostní a odborné služby (energetika, komunikace)</li>
+        <li>Zařízení civilní ochrany</li>
+        <li>Neziskové organizace (Horská služba, ČČK, ADRA, Člověk v tísni, kynologové)</li>
+      </ul>
+      <div class="hbox" style="margin-top:12px;font-size:11px;">Za krizových stavů: také poskytovatelé akutní lůžkové péče s urgentním příjmem.</div>
+    </div>
+    <div class="foot">§ 4 odst. 2, 3 zákona č. 239/2000 Sb. · § 21 odst. 1 — plánovaná pomoc na vyžádání</div>
+  </div>
+
+  <!-- ══ 17: ZZS v IZS ══ -->
+  <div class="slide" data-section="IZS a složky">
+    <div class="lbl">ZZS v praxi</div>
+    <div class="ttl">ZZS v IZS — pohled záchranáře</div>
+    <div class="bar"></div>
+    <div class="irow open"><div class="irow-a"></div><div class="irow-k">Pohotovost</div><div class="irow-v"><div class="irow-m">ZZS zajišťuje nepřetržitou pohotovost — musí být schopna reagovat okamžitě</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">Podřízenost</div><div class="irow-v"><div class="irow-m">Na místě zásahu ZZS podléhá veliteli zásahu</div><div class="irow-d">Medicínská rozhodnutí zůstávají v kompetenci ZZS. Velitel zásahu koordinuje taktiku, ne diagnostiku nebo terapii.</div><div class="irow-h">klikni →</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">Součinnost</div><div class="irow-v"><div class="irow-m">Spolupráce s HZS a PČR podle typových činností</div><div class="irow-d">Zejména STČ 08 (dopravní nehoda) a STČ 09 (hromadné postižení osob). Typové činnosti stanovují předem dohodnutý postup součinnosti.</div><div class="irow-h">klikni →</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">KOPIS</div><div class="irow-v"><div class="irow-m">OS ZZS (155) komunikuje s KOPIS při MU s více složkami</div><div class="irow-d">Operační středisko ZZS je součástí sítě OPIS — při MU přijímá úkoly od KOPIS. Může přepojit volání přímo na OS HZS nebo KOPIS.</div><div class="irow-h">klikni →</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">Stupně ZZS</div><div class="irow-v"><div class="irow-m">ZOS vyhlašuje vlastní stupně poplachu ZZS (I.–IV.) — POZOR: liší se od stupňů IZS!</div><div class="irow-d">Stupně poplachu ZZS vyhlašuje zdravotnické operační středisko podle počtu a závažnosti postižených při HPO. Jsou samostatné a nezaměňovat se 4 stupni poplachu IZS (které vyhlašuje velitel zásahu/OPIS podle plochy a počtu osob).</div><div class="irow-h">klikni →</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">Traum. plán</div><div class="irow-v"><div class="irow-m">Při HPO ZZS aktivuje traumatologický plán</div><div class="irow-d">Aktualizace min. 1× za 2 roky. Do 30 dní předán krajskému úřadu. Je hlavním nástrojem ZZS při MCI — definuje aktivaci, třídění, odsunové sektory a komunikaci s traumacentry.</div><div class="irow-h">klikni →</div></div></div>
+    <div class="foot">§ 4 odst. 1 zákona č. 239/2000 Sb. · zákon č. 374/2011 Sb.</div>
+  </div>
+
+  <!-- ══ 18: Koordinace — section ══ -->
+  <div class="slide sec-slide" data-section="Koordinace">
+    <svg class="sec-bg" viewBox="0 0 300 300" width="360" height="360" xmlns="http://www.w3.org/2000/svg">
+      <line x1="150" y1="20" x2="150" y2="280" stroke="#d4a017" stroke-width="1"/>
+      <rect x="80" y="40" width="140" height="36" fill="none" stroke="#d4a017" stroke-width="0.8"/>
+      <rect x="90" y="110" width="120" height="34" fill="none" stroke="#d4a017" stroke-width="0.6"/>
+      <rect x="100" y="176" width="100" height="32" fill="none" stroke="#d4a017" stroke-width="0.5"/>
+      <rect x="110" y="240" width="80" height="30" fill="none" stroke="#d4a017" stroke-width="0.4"/>
+    </svg>
+    <div class="sec-inner">
+      <div class="sec-part">ČÁST 05 / 08</div>
+      <div class="sec-title">Koordinace a <em>operace</em></div>
+      <div class="sec-line"></div>
+      <div class="sec-desc"><b>OPIS</b> · Úrovně koordinace · Velitel zásahu · Zóny místa zásahu</div>
+    </div>
+  </div>
+
+  <!-- ══ 19: OPIS ══ -->
+  <div class="slide" data-section="Koordinace">
+    <div class="lbl">Stálé orgány koordinace</div>
+    <div class="ttl">Operační a informační střediska IZS</div>
+    <div class="bar"></div>
+    <div class="tc" style="margin-bottom:10px;">
+      <div class="card"><div class="card-t">📡 KOPIS</div><div class="card-b">Krajské OPIS — zřizuje HZS kraje. Jedno v každém kraji (14 krajů). Obsluha linek 150 a 112.</div></div>
+      <div class="card"><div class="card-t">🌐 NOPIS</div><div class="card-b">Zákonný název: OPIS GŘ HZS ČR. Zřizuje MV. Celostátní koordinace, mezinárodní operace.</div></div>
+    </div>
+    <div class="tc">
+      <div>
+        <div style="font-family:var(--mono);font-size:9px;color:var(--gold);margin-bottom:8px;letter-spacing:2px;">OPIS JSOU POVINNA:</div>
+        <ul class="bl"><li>Přijímat a vyhodnocovat informace o MU</li><li>Zprostředkovávat plnění úkolů velitele zásahu</li><li>Zabezpečovat vyrozumění složek a orgánů</li></ul>
+      </div>
+      <div>
+        <div style="font-family:var(--mono);font-size:9px;color:var(--gold);margin-bottom:8px;letter-spacing:2px;">OPIS JSOU OPRÁVNĚNA:</div>
+        <ul class="bl"><li>Povolávat a nasazovat síly a prostředky složek IZS</li><li>Vyžadovat osobní a věcnou pomoc</li><li>Při nebezpečí z prodlení varovat obyvatelstvo</li></ul>
+      </div>
+    </div>
+    <div class="hbox" style="margin-top:10px;display:flex;gap:18px;justify-content:center;font-size:13px;">
+      <span>📞 <b>112</b> jednotné</span><span>📞 <b>150</b> HZS</span><span>📞 <b>155</b> ZZS</span><span>📞 <b>158</b> PČR</span>
+    </div>
+    <div class="foot">§ 5 zákona č. 239/2000 Sb. · § 13 vyhlášky č. 328/2001 Sb.</div>
+  </div>
+
+  <!-- ══ 20: Spolupráce OS ══ -->
+  <div class="slide" data-section="Koordinace">
+    <div class="lbl">Operační úroveň</div>
+    <div class="ttl">Spolupráce operačních středisek</div>
+    <div class="bar"></div>
+    <div class="dl" style="flex:1;">
+      <div class="di"><div class="dn">1</div><div><div class="dt">Volající se dovolá na 155 / 158 / 150 / 112</div></div></div>
+      <div class="di"><div class="dn">2</div><div><div class="dt">Operační středisko vyhodnotí tísňové volání</div></div></div>
+      <div class="di"><div class="dn">3</div><div><div class="dt">MU náleží do jeho působnosti → vyžádá spolupráci dalších složek přes jejich OS</div></div></div>
+      <div class="di"><div class="dn">4</div><div><div class="dt">MU nenáleží do jeho působnosti → předá informace příslušnému OS nebo KOPIS</div></div></div>
+      <div class="di"><div class="dn">5</div><div><div class="dt">Může volání přímo přepojit na příslušnou základní složku nebo KOPIS</div><div class="dw">bez nutnosti vždy procházet přes KOPIS</div></div></div>
+    </div>
+    <div class="hbox grn" style="font-size:11px;font-style:italic;">Příklad: volání na 155 — záchranář zjistí požár → přepojí přímo na OS HZS nebo informuje KOPIS</div>
+    <div class="foot">§ 12 vyhlášky č. 328/2001 Sb.</div>
+  </div>
+
+  <!-- ══ 21: Úrovně koordinace ══ -->
+  <div class="slide" data-section="Koordinace">
+    <div class="lbl">Koordinace</div>
+    <div class="ttl">Úrovně koordinace složek IZS</div>
+    <div class="bar"></div>
+    <div class="irow open"><div class="irow-a"></div><div class="irow-k">TAKTICKÁ</div><div class="irow-v"><div class="irow-m">Velitel zásahu — přímo v místě nasazení složek</div><div class="irow-d">Aktivní vždy. Koordinuje síly na místě, vyhlašuje stupně poplachu, zřizuje sektory a úseky.</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">OPERAČNÍ</div><div class="irow-v"><div class="irow-m">OPIS / KOPIS / NOPIS — koordinace zdrojů, povolávání složek</div><div class="irow-d">Aktivní vždy — KOPIS přijímá tísňová volání 150/112 nepřetržitě. Koordinuje nasazení sil a prostředků, vede komunikaci mezi složkami.</div><div class="irow-h">klikni →</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">STRATEGICKÁ</div><div class="irow-v"><div class="irow-m">Starosta ORP / Hejtman / MV — při rozsáhlých MU nebo krizových stavech</div><div class="irow-d">Vstupuje pouze když nižší úroveň nestačí nebo o to požádá. MU přesahující ORP → starosta ORP; přesahující kraj nebo 3. stupeň poplachu → hejtman; přesahující hranice → MV.</div><div class="irow-h">klikni →</div></div></div>
+    <div class="foot">§ 2 vyhlášky č. 328/2001 Sb.</div>
+  </div>
+
+  <!-- ══ 22: Schéma koordinace ══ -->
+  <div class="slide" data-section="Koordinace">
+    <div class="lbl">Koordinace — schéma</div>
+    <div class="ttl">Kdo koordinuje koho</div>
+    <div class="bar"></div>
+    <div class="sub">Klikni na úroveň pro detail ↓ · Vyšší vstupuje pouze když nižší nestačí</div>
+    <div class="schema">
+      <div class="sn top" onclick="ts(this,event)"><div class="sn-a"></div><div class="sn-i"><div class="sn-t">MV / GŘ HZS — NOPIS</div><div class="sn-s">Ústřední koordinace: MU přesahující kraj nebo stát</div><div class="sn-d">MV zabezpečuje ústřední koordinaci ZaLP pokud MU přesahuje státní hranice, kraj + zvláštní stupeň poplachu, nebo o koordinaci požádá velitel / hejtman.</div></div></div>
+      <div class="sarr">▼</div>
+      <div class="sn" onclick="ts(this,event)" style="margin-left:16px;"><div class="sn-a"></div><div class="sn-i"><div class="sn-t">Hejtman kraje ←→ KOPIS</div><div class="sn-s">MU přesahující ORP / 3. nebo zvláštní stupeň poplachu</div><div class="sn-d">Hejtman koordinuje ZaLP pokud MU přesahuje území jednoho ORP a byl vyhlášen nejvyšší stupeň poplachu nebo ho o to velitel zásahu požádal.</div></div></div>
+      <div class="sarr">▼</div>
+      <div class="sn" onclick="ts(this,event)" style="margin-left:32px;"><div class="sn-a"></div><div class="sn-i"><div class="sn-t">Starosta ORP ←→ KOPIS</div><div class="sn-s">Na žádost velitele zásahu nebo při přesahu ORP</div><div class="sn-d">Starosta ORP koordinuje ZaLP ve svém správním obvodu pokud ho velitel zásahu o koordinaci požádal.</div></div></div>
+      <div class="sarr">▼</div>
+      <div class="sn" onclick="ts(this,event)" style="margin-left:48px;"><div class="sn-a"></div><div class="sn-i"><div class="sn-t">Starosta obce</div><div class="sn-s">Varování, evakuace, výzva k věcné a osobní pomoci</div><div class="sn-d">Zajišťuje varování osob, organizuje evakuaci, nouzové přežití. Oprávněn vyzvat PO a FO k poskytnutí osobní nebo věcné pomoci.</div></div></div>
+      <div class="sarr">▼</div>
+      <div class="sn bot" style="margin-left:64px;"><div class="sn-a"></div><div class="sn-i"><div class="sn-t" style="color:var(--white);">Velitel zásahu → HZS | ZZS | PČR | ostatní složky</div></div></div>
+    </div>
+    <div class="foot">§ 11, § 13, § 7 zákona č. 239/2000 Sb. · § 2 vyhlášky č. 328/2001 Sb.</div>
+  </div>
+
+  <!-- ══ 23: Velitel zásahu ══ -->
+  <div class="slide" data-section="Koordinace">
+    <div class="lbl">Taktická úroveň</div>
+    <div class="ttl">Velitel zásahu</div>
+    <div class="bar"></div>
+    <div class="hbox" style="margin-bottom:10px;font-size:11px;"><b>Velitel zásahu řídí veškeré ZaLP na místě.</b> Koordinuje všechny složky IZS — i ZZS a PČR podléhají jeho taktickým pokynům. Medicínská a odborná rozhodnutí ale zůstávají složkám.</div>
+    <div class="tc" style="flex:1;overflow:hidden;">
+      <div class="col">
+        <div style="font-family:var(--mono);font-size:9px;color:var(--gold);margin-bottom:8px;letter-spacing:2px;">OPRÁVNĚNÍ:</div>
+        <ul class="bl">
+          <li>Zakázat vstup na místo zásahu, nařídit evakuaci</li>
+          <li>Nařídit provádění nebo odstraňování staveb</li>
+          <li>Vyzvat k osobní nebo věcné pomoci</li>
+          <li>Zřídit štáb velitele zásahu</li>
+          <li>Rozdělit místo zásahu na sektory a úseky</li>
+        </ul>
+      </div>
+      <div class="col">
+        <div style="font-family:var(--mono);font-size:9px;color:var(--gold);margin-bottom:8px;letter-spacing:2px;">PŘEDNOSTNÍ VELENÍ:</div>
+        <div class="irow open"><div class="irow-a"></div><div class="irow-v"><div class="irow-m" style="font-size:12px;">1. Velitel HZS kraje — přednost před všemi</div></div></div>
+        <div class="irow"><div class="irow-a"></div><div class="irow-v"><div class="irow-m" style="font-size:12px;">2. Velitel HZS podniku — na území podniku</div></div></div>
+        <div class="irow"><div class="irow-a"></div><div class="irow-v"><div class="irow-m" style="font-size:12px;">3. Velitel jednotky v jejíž územní příslušnosti se MU nachází</div></div></div>
+        <div class="irow"><div class="irow-a"></div><div class="irow-v"><div class="irow-m" style="font-size:12px;">4. Velitel SDH obce (přednost před SDH podniku)</div></div></div>
+      </div>
+    </div>
+    <div class="foot">§ 19 zákona č. 239/2000 Sb. · § 3–4 vyhlášky č. 328/2001 Sb.</div>
+  </div>
+
+  <!-- ══ 24: Zóny ══ -->
+  <div class="slide" data-section="Koordinace">
+    <div class="lbl">Taktická úroveň</div>
+    <div class="ttl">Organizace místa zásahu — zóny</div>
+    <div class="bar"></div>
+    <div class="sub">Klikni na zónu pro roli ZZS ↓</div>
+    <div class="zones">
+      <div class="zone" onclick="tz(this,event)"><div class="zone-c" style="background:#7f1212;"><span>Nebezpečná<br>zóna</span></div><div class="zone-r"><div class="zone-t">Nebezpečná zóna</div><div class="zone-s">OOPP povinné · omezená doba pobytu · záchrana postižených</div><div class="zone-z">🚑 ZZS zde nepracuje — pacienti transportováni ven před ošetřením</div></div></div>
+      <div class="zone" onclick="tz(this,event)"><div class="zone-c" style="background:#8B4500;"><span>Nástupní<br>prostor</span></div><div class="zone-r"><div class="zone-t">Nástupní prostor</div><div class="zone-s">Příprava sil · nasazení OOPP · evidence osob a doby pobytu</div><div class="zone-z">🚑 ZZS: příprava na příjem postižených, komunikace s velitelem, připravení vybavení</div></div></div>
+      <div class="zone open" onclick="tz(this,event)"><div class="zone-c" style="background:#5a5a00;"><span>Vnější<br>zóna</span></div><div class="zone-r"><div class="zone-t">Vnější zóna (min. 60–100 m)</div><div class="zone-s">Uzavření místa · evakuace · dekontaminace · prostor zdravotní péče</div><div class="zone-z" style="display:block;">🚑 ZZS: TRIAGE, dekontaminace, stabilizace postižených, řízený odsun — hlavní zdravotnická činnost ZZS</div></div></div>
+      <div class="zone" onclick="tz(this,event)"><div class="zone-c" style="background:#1c3a1c;"><span>Týlový<br>prostor</span></div><div class="zone-r"><div class="zone-t">Týlový prostor</div><div class="zone-s">Zálohy · odpočinek · stravování — bez ohrožení</div><div class="zone-z">🚑 ZZS: záložní posádky, psychosociální podpora pro zasahující záchranáře</div></div></div>
+      <div class="zone" onclick="tz(this,event)"><div class="zone-c" style="background:#1a1a3a;"><span>Zóna<br>ohrožení</span></div><div class="zone-r"><div class="zone-t">Zóna ohrožení</div><div class="zone-s">Možné šíření ve směru větru — průzkum, varování, evakuace</div><div class="zone-z">🚑 ZZS: monitoring možně postižených v okolí, příprava záchytných míst</div></div></div>
+    </div>
+    <div class="hbox" style="margin-top:8px;font-size:11px;">🏥 Ve vnější zóně ZZS zřizuje <b>stanoviště neodkladné péče (shromaždiště raněných)</b> a třídí metodou <b>START</b> do 4 priorit: 🔴 neodkladná (život ohrožující) · 🟡 odkladná · 🟢 lehká (chodící) · ⚫ mrtví / neslučitelné se životem.</div>
+    <div class="foot" style="font-style:italic;">Příklad — havárie cisterny NH₃: Nebezpečná zóna = hasiči v OOPP utěsňují · Vnější zóna = ZZS třídí (START), dekontaminuje, ošetřuje a odsouvá</div>
+  </div>
+
+  <!-- ══ NEW: Velení zdravotnické složky ══ -->
+  <div class="slide" data-section="Koordinace">
+    <div class="lbl">Taktická úroveň — ZZS</div>
+    <div class="ttl">Velení zdravotnické složky při HPO</div>
+    <div class="bar"></div>
+    <div class="sub">Klikni na funkci pro detail ↓ · Hierarchie řízení ZZS při hromadném postižení osob (STČ 09)</div>
+    <div class="hbox" style="margin-bottom:10px;font-size:11px;">Při MU s velkým počtem zraněných se zdravotnická složka organizuje do jasné velitelské struktury. Každá vedoucí funkce má <b>jednotné označení reflexní vestou</b> pro okamžitou orientaci ostatních složek IZS.</div>
+    <div class="cmd-row open" onclick="tcmd(this,event)"><div class="cmd-badge"><span class="vest vest-vzs">VEDOUCÍ ZDRAV. SLOŽKY</span></div><div class="cmd-body"><div class="cmd-m">Řídí celý zdravotnický zásah — nejvyšší zdravotnická funkce na místě</div><div class="cmd-d">Zpravidla se jím stává první výjezdová skupina na místě (může být vystřídán zkušenějším — rozhoduje ZOS). Posuzuje rizika a bezpečnost členů ZZS, určuje umístění stanoviště neodkladné péče, jmenuje vedoucího lékaře a vedoucího odsunu, řídí průzkum/třídění/ošetření/odsun, komunikuje s KZOS. Ve smyslu zákona 239/2000 Sb. je <b>velitelem složky IZS</b> — podléhá veliteli zásahu (HZS), ale medicínské řízení je plně v jeho kompetenci.</div></div></div>
+    <div class="cmd-row" onclick="tcmd(this,event)"><div class="cmd-badge"><span class="vest vest-vl">VEDOUCÍ LÉKAŘ — VL</span></div><div class="cmd-body"><div class="cmd-m">Řídí třídění, ošetření a stanoviště přednemocniční neodkladné péče</div><div class="cmd-d">Vede třídicí skupiny a skupinu PNP na shromaždišti raněných. Označení vestou „VEDOUCÍ LÉKAŘ" nebo bílou páskou s červeným „VL" na levé paži. Odpovídá za odbornou úroveň poskytované péče a správné roztřídění pacientů dle priorit.</div><div class="cmd-h">klikni →</div></div></div>
+    <div class="cmd-row" onclick="tcmd(this,event)"><div class="cmd-badge"><span class="vest vest-vo">VEDOUCÍ ODSUNU — VO</span></div><div class="cmd-body"><div class="cmd-m">Řídí transport pacientů z místa MU do zdravotnických zařízení</div><div class="cmd-d">Organizuje odsun podle priority (červená → žlutá → zelená), eviduje kam je který pacient transportován, koordinuje s KZOS rozdělení pacientů mezi nemocnice a traumacentra. Označení vestou „VEDOUCÍ ODSUNU" nebo páskou „VO".</div><div class="cmd-h">klikni →</div></div></div>
+    <div class="cmd-row" onclick="tcmd(this,event)"><div class="cmd-badge"><span class="vest vest-tr">TŘÍDICÍ SKUPINA</span></div><div class="cmd-body"><div class="cmd-m">Provádí třídění (triage) postižených metodou START</div><div class="cmd-d">Členové označeni vestou/páskou „TŘÍDĚNÍ". Roztřídí pacienty do 4 priorit. Nelékařské předtřídění metodou START mohou provádět i vyškolení příslušníci HZS. Lékařské třídění s třídicí a identifikační kartou je preferováno.</div><div class="cmd-h">klikni →</div></div></div>
+    <div class="foot">STČ 09 (MU s velkým počtem zraněných osob) · Doporučený postup SUMK ČLS JEP · zákon č. 239/2000 Sb.</div>
+  </div>
+
+  <!-- ══ 25: Dokumentace — section ══ -->
+  <div class="slide sec-slide" data-section="Dokumentace">
+    <svg class="sec-bg" viewBox="0 0 300 300" width="360" height="360" xmlns="http://www.w3.org/2000/svg">
+      <rect x="60" y="40" width="180" height="220" rx="6" fill="none" stroke="#d4a017" stroke-width="0.8"/>
+      <rect x="75" y="60" width="150" height="12" rx="2" fill="none" stroke="#d4a017" stroke-width="0.5"/>
+      <line x1="75" y1="90" x2="225" y2="90" stroke="#d4a017" stroke-width="0.4"/>
+      <line x1="75" y1="110" x2="200" y2="110" stroke="#d4a017" stroke-width="0.3"/>
+      <line x1="75" y1="130" x2="210" y2="130" stroke="#d4a017" stroke-width="0.3"/>
+      <line x1="75" y1="150" x2="195" y2="150" stroke="#d4a017" stroke-width="0.3"/>
+      <line x1="75" y1="170" x2="205" y2="170" stroke="#d4a017" stroke-width="0.3"/>
+      <line x1="75" y1="190" x2="190" y2="190" stroke="#d4a017" stroke-width="0.3"/>
+      <line x1="75" y1="210" x2="215" y2="210" stroke="#d4a017" stroke-width="0.3"/>
+    </svg>
+    <div class="sec-inner">
+      <div class="sec-part">ČÁST 06 / 08</div>
+      <div class="sec-title">Dokumentace <em>IZS</em></div>
+      <div class="sec-line"></div>
+      <div class="sec-desc"><b>Havarijní plán</b> · Cvičení složek · Poplachový plán · <b>Stupně poplachu</b> · Typové činnosti STČ</div>
+    </div>
+  </div>
+
+  <!-- ══ 26: Dokumentace přehled ══ -->
+  <div class="slide" data-section="Dokumentace">
+    <div class="lbl">Dokumentace IZS</div>
+    <div class="ttl">Dokumentace IZS — přehled</div>
+    <div class="bar"></div>
+    <div class="sub">Dokumentaci IZS tvoří 6 typů dokumentů — slouží k přípravě, koordinaci a vyhodnocení společných zásahů</div>
+    <div class="dl" style="flex:1;">
+      <div class="di"><div class="dn">1</div><div><div class="dt">Havarijní plán kraje + vnější havarijní plán</div><div class="dw">HZS kraje · schvaluje hejtman</div></div></div>
+      <div class="di"><div class="dn">2</div><div><div class="dt">Dohoda o poskytnutí pomoci</div><div class="dw">GŘ HZS / HZS kraje / starosta obce</div></div></div>
+      <div class="di"><div class="dn">3</div><div><div class="dt">Dokumentace o společných ZaLP + statistiky</div><div class="dw">Velitel zásahu / HZS kraje · při 3. nebo zvláštním stupni poplachu</div></div></div>
+      <div class="di"><div class="dn">4</div><div><div class="dt">Dokumentace o cvičeních a školeních</div><div class="dw">HZS kraje / GŘ HZS · uchovává se 5 let</div></div></div>
+      <div class="di"><div class="dn">5</div><div><div class="dt">Typové činnosti složek (STČ 01–17B)</div><div class="dw">GŘ HZS ČR</div></div></div>
+      <div class="di"><div class="dn">6</div><div><div class="dt">Poplachový plán IZS (ústřední / krajský)</div><div class="dw">GŘ HZS / HZS kraje · uložen na OPIS</div></div></div>
+    </div>
+    <div class="foot">§ 14 vyhlášky č. 328/2001 Sb.</div>
+  </div>
+
+  <!-- ══ 27: Havarijní plán ══ -->
+  <div class="slide" data-section="Dokumentace">
+    <div class="lbl">Dokumentace IZS</div>
+    <div class="ttl">Havarijní plán kraje</div>
+    <div class="bar"></div>
+    <div class="hbox" style="margin-bottom:10px;font-size:12px;"><b>Základní dokument kraje pro řešení MU</b> vyžadujících 3. nebo zvláštní stupeň poplachu. Zpracovává <b>HZS kraje</b>, schvaluje <b>hejtman</b>. Je <b>závazný pro všechny</b> obce, úřady i osoby na území kraje a je součástí krizového plánu kraje.</div>
+    <div class="sub">Struktura — 3 části (klikni pro detail) ↓</div>
+    <div class="irow open"><div class="irow-a"></div><div class="irow-k">A — Informační</div><div class="irow-v"><div class="irow-m">Charakteristika kraje + analýza rizik a zdrojů MU</div><div class="irow-d">Geografická, demografická, klimatická a hydrologická charakteristika, popis infrastruktury. Analýza území: vyhodnocení MU, které mohou území ohrozit, pravděpodobnost vzniku a rozsah ohrožení. Součástí jsou mapy a schémata.</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">B — Operativní</div><div class="irow-v"><div class="irow-m">Síly a prostředky pro ZaLP + vzájemná pomoc krajů</div><div class="irow-d">Přehled sil a prostředků nad rámec poplachového plánu. Tři kategorie: pomoc ze sousedních krajů · pomoc poskytovaná sousedním krajům · pomoc z ústřední úrovně. Poplachový plán kraje je jeho přílohou.</div><div class="irow-h">klikni →</div></div></div>
+    <div class="irow" onclick="ti(this,event)"><div class="irow-a"></div><div class="irow-k">C — Plány činností</div><div class="irow-v"><div class="irow-m">Konkrétní postupy ZaLP — vč. traumatologického plánu</div><div class="irow-d">Vyrozumění · <b>Traumatologický plán (ZZS)</b> · Varování · Evakuace · Ukrytí · Individuální ochrana · Nouzové přežití · Monitorování · Veterinární opatření · Veřejný pořádek · Ochrana kulturních památek · Hygienická opatření · Komunikace s veřejností · Dekontaminace</div><div class="irow-h">klikni →</div></div></div>
+    <div class="hbox grn" style="margin-top:10px;font-size:11px;">🏭 <b>Vnější havarijní plán (VHP):</b> samostatný plán pro zónu havarijního plánování kolem jaderných zařízení (Dukovany, Temelín) a chemických závodů skupiny B. Řeší ochranu obyvatelstva v okolí objektu. Cvičení min. <b>1× za 3 roky</b>. Zpracovává HZS kraje, schvaluje hejtman.</div>
+    <div class="foot">§ 25, § 27 + příloha č. 1 vyhlášky č. 328/2001 Sb. · § 10 zákona č. 239/2000 Sb.</div>
+  </div>
+
+  <!-- ══ 28: Cvičení ══ -->
+  <div class="slide" data-section="Dokumentace">
+    <div class="lbl">Dokumentace IZS</div>
+    <div class="ttl">Cvičení složek IZS</div>
+    <div class="bar"></div>
+    <div class="tc" style="flex:1;overflow:hidden;">
+      <div class="card"><div class="card-t">🔍 Prověřovací cvičení</div><div class="card-b"><b style="color:var(--white)">Účel:</b> Ověření připravenosti k ZaLP<br><br>Omezený okruh osob — překvapení<br>Délka: několik hodin, max. 1 den<br><br><b style="color:var(--white)">Dokumentace:</b> Písemná příprava s tématem, cílem, námětem, harmonogramem. Po skončení stručné písemné vyhodnocení.</div></div>
+      <div class="card"><div class="card-t">🎖️ Taktické cvičení</div><div class="card-b"><b style="color:var(--white)">Účel:</b> Příprava složek + orgánů koordinace<br><br>Předem projednáno · min. 1 den, zpravidla více<br><br><b style="color:var(--white)">Dokumentace:</b> Záměr, plán provedení, organizační pokyn, vyhodnocení. Schvaluje ten kdo cvičení nařídil.</div></div>
+    </div>
+    <div class="hbox" style="margin-top:10px;font-size:11px;">Nařídit může: ministr vnitra · GŘ HZS · hejtman kraje · ředitel HZS kraje &nbsp;·&nbsp; Dokumentace se uchovává <b>5 let</b></div>
+    <div class="foot">§ 17 zákona č. 239/2000 Sb. · § 17 vyhlášky č. 328/2001 Sb.</div>
+  </div>
+
+  <!-- ══ 29: Poplachový plán ══ -->
+  <div class="slide" data-section="Dokumentace">
+    <div class="lbl">Dokumentace IZS</div>
+    <div class="ttl">Poplachový plán IZS</div>
+    <div class="bar"></div>
+    <div class="sub">Klíčový operační dokument — určuje KDO, ČÍM a JAK se povolává na místo zásahu</div>
+    <div class="hbox" style="margin-bottom:12px;font-size:12px;">Poplachový plán je uložen na OPIS a obsahuje: <b>spojení na složky</b> · <b>přehled sil a prostředků</b> · <b>způsob povolávání</b> jednotlivých složek podle stupně poplachu.</div>
+    <div class="tc" style="margin-bottom:10px;">
+      <div class="card"><div class="card-t">🏛️ Ústřední poplachový plán IZS</div><div class="card-b">Zpracovává: <b style="color:var(--white)">GŘ HZS ČR</b><br>Schvaluje: <b style="color:var(--white)">ministr vnitra</b><br><br>Použití: koordinace ZaLP při MU přesahující kraj nebo státní hranice, zapojení zahraniční pomoci.</div></div>
+      <div class="card"><div class="card-t">🗺️ Poplachový plán kraje</div><div class="card-b">Zpracovává: <b style="color:var(--white)">HZS kraje</b><br>Schvaluje: <b style="color:var(--white)">hejtman</b><br><br>Použití: krajská a místní koordinace. Je přílohou havarijního plánu kraje. Povolávání složek dle stupně poplachu.</div></div>
+    </div>
+    <div class="hbox grn" style="font-size:11px;">💡 <b>Souvislost:</b> Stupeň poplachu (I.–zvláštní) určuje, které složky a v jakém rozsahu poplachový plán automaticky aktivuje. Vyšší stupeň = více povolaných sil a prostředků.</div>
+    <div class="foot">§ 19 vyhlášky č. 328/2001 Sb.</div>
+  </div>
+
+  <!-- ══ 30: Stupně poplachu ══ -->
+  <div class="slide" data-section="Dokumentace">
+    <div class="lbl">Stupně poplachu</div>
+    <div class="ttl">4 stupně poplachu IZS</div>
+    <div class="bar"></div>
+    <div class="sub">Klikni na stupeň pro detail ↓ · Vyhlašuje: velitel zásahu nebo OPIS</div>
+    <div class="g4" style="flex:1;">
+      <div class="gc" onclick="tg(this,event)"><div class="gc-n">I.</div><div class="gc-t">I. stupeň</div><div class="gc-p">Jednotlivé osoby<br>do 500 m²</div><div class="gc-d">Mimořádná událost ohrožuje jednotlivé osoby, jeden objekt nebo plochu do 500 m². Základní složky.<br><br><em style="color:var(--muted)">Autonehoda s jednotlivými zraněnými</em></div></div>
+      <div class="gc" onclick="tg(this,event)"><div class="gc-n">II.</div><div class="gc-t">II. stupeň</div><div class="gc-p">Max. 100 osob<br>do 10 000 m²</div><div class="gc-d">Max. 100 osob, více objektů se složitými podmínkami, plocha do 10 000 m². Základní + ostatní složky z kraje.<br><br><em style="color:var(--muted)">Hromadná nehoda více vozidel</em></div></div>
+      <div class="gc" onclick="tg(this,event)"><div class="gc-n">III.</div><div class="gc-t">III. stupeň</div><div class="gc-p">100–1 000 osob<br>do 1 km²</div><div class="gc-d">100–1 000 osob, část obce nebo areálu, plocha do 1 km². Složky i z jiných krajů, štáb velitele zásahu.<br><br><em style="color:var(--muted)">Výbuch v průmyslovém areálu</em></div></div>
+      <div class="gc open" onclick="tg(this,event)"><div class="gc-n">ZVL</div><div class="gc-t">Zvláštní</div><div class="gc-d">Nad 1 000 osob, celé obce, plocha nad 1 km². Všechny složky včetně zahraničí, koordinace MV.<br><br><em style="color:var(--muted)">Povodně 2002, Vrbětice 2014</em></div><div class="gc-p"></div></div>
+    </div>
+    <div class="foot">§ 20–24 vyhlášky č. 328/2001 Sb.</div>
+  </div>
+
+  <!-- ══ 31: STČ ══ -->
+  <div class="slide" data-section="Dokumentace">
+    <div class="lbl">Dokumentace IZS</div>
+    <div class="ttl">Typové činnosti složek IZS (STČ)</div>
+    <div class="bar"></div>
+    <div class="sf">
+      <button class="sb on" onclick="fs('all',this);event.stopPropagation()">Vše</button>
+      <button class="sb" onclick="fs('zzs',this);event.stopPropagation()">Relevantní pro ZZS</button>
+      <button class="sb" onclick="fs('nbcr',this);event.stopPropagation()">NBCR</button>
+      <button class="sb" onclick="fs('doprava',this);event.stopPropagation()">Doprava</button>
+    </div>
+    <div class="sg">
+      <div class="si" data-t="zzs doprava"><div class="si-n">STČ 08</div><div class="si-l">Dopravní nehoda</div></div>
+      <div class="si" data-t="zzs"><div class="si-n">STČ 09</div><div class="si-l">MU s velkým počtem zraněných</div></div>
+      <div class="si" data-t="zzs"><div class="si-n">STČ 12</div><div class="si-l">Psychosociální pomoc</div></div>
+      <div class="si" data-t="zzs"><div class="si-n">STČ 14</div><div class="si-l">Amok — útok aktivního útočníka</div></div>
+      <div class="si" data-t="zzs doprava"><div class="si-n">STČ 15</div><div class="si-l">Mimořádnosti v železniční dopravě</div></div>
+      <div class="si" data-t="zzs nbcr"><div class="si-n">STČ 16A</div><div class="si-l">Vysoce nakažlivá nemoc ve zdrav. zařízení</div></div>
+      <div class="si" data-t="zzs nbcr"><div class="si-n">STČ 16B</div><div class="si-l">Vysoce nakažlivá nemoc na palubě letadla</div></div>
+      <div class="si" data-t="nbcr"><div class="si-n">STČ 01</div><div class="si-l">Špinavá bomba</div></div>
+      <div class="si" data-t="nbcr"><div class="si-n">STČ 05</div><div class="si-l">Nález předmětu — B-agens / toxiny</div></div>
+      <div class="si" data-t="nbcr"><div class="si-n">STČ 13</div><div class="si-l">Chemický útok v metru</div></div>
+      <div class="si" data-t="zzs"><div class="si-n">STČ 02</div><div class="si-l">Demonstrování úmyslu sebevraždy</div></div>
+      <div class="si" data-t="nbcr"><div class="si-n">STČ 03</div><div class="si-l">Hrozba / nález NVS, výbušnin</div></div>
+      <div class="si" data-t="zzs doprava"><div class="si-n">STČ 04</div><div class="si-l">Letecká nehoda</div></div>
+      <div class="si" data-t=""><div class="si-n">STČ 06</div><div class="si-l">Veřejný pořádek — shromáždění</div></div>
+      <div class="si" data-t="zzs"><div class="si-n">STČ 07</div><div class="si-l">Záchrana pohřešovaných osob</div></div>
+      <div class="si" data-t="doprava"><div class="si-n">STČ 10</div><div class="si-l">Nebezpečná porucha na dálnici</div></div>
+      <div class="si" data-t="nbcr"><div class="si-n">STČ 11</div><div class="si-l">Chřipka ptáků</div></div>
+      <div class="si" data-t="nbcr"><div class="si-n">STČ 17A</div><div class="si-l">Nelegální drogová laboratoř</div></div>
+      <div class="si" data-t="nbcr"><div class="si-n">STČ 17B</div><div class="si-l">Sklad nebezpečných látek</div></div>
+    </div>
+    <div class="foot">§ 18 vyhlášky č. 328/2001 Sb. · Vydává: MV-GŘ HZS ČR odbor IZS a výkonu služby</div>
+  </div>
+
+  <!-- ══ 32: KI a ochrana — section ══ -->
+  <div class="slide sec-slide" data-section="KI a ochrana">
+    <svg class="sec-bg" viewBox="0 0 300 300" width="360" height="360" xmlns="http://www.w3.org/2000/svg">
+      <polygon points="150,25 275,90 275,210 150,275 25,210 25,90" fill="none" stroke="#d4a017" stroke-width="0.8"/>
+      <circle cx="150" cy="150" r="60" fill="none" stroke="#d4a017" stroke-width="0.5"/>
+      <line x1="150" y1="25" x2="150" y2="90" stroke="#d4a017" stroke-width="0.5"/>
+      <line x1="275" y1="90" x2="210" y2="110" stroke="#d4a017" stroke-width="0.5"/>
+      <line x1="275" y1="210" x2="210" y2="190" stroke="#d4a017" stroke-width="0.5"/>
+      <line x1="150" y1="275" x2="150" y2="210" stroke="#d4a017" stroke-width="0.5"/>
+      <line x1="25" y1="210" x2="90" y2="190" stroke="#d4a017" stroke-width="0.5"/>
+      <line x1="25" y1="90" x2="90" y2="110" stroke="#d4a017" stroke-width="0.5"/>
+    </svg>
+    <div class="sec-inner">
+      <div class="sec-part">ČÁST 07 / 08</div>
+      <div class="sec-title">Kritická <em>infrastruktura</em></div>
+      <div class="sec-line"></div>
+      <div class="sec-desc"><b>Sektory KI</b> · Ochrana obyvatelstva · Varování a vyrozumění</div>
+    </div>
+  </div>
+
+  <!-- ══ 33: KI ══ -->
+  <div class="slide" data-section="KI a ochrana">
+    <div class="lbl">Kritická infrastruktura</div>
+    <div class="ttl">Kritická infrastruktura</div>
+    <div class="bar"></div>
+    <div class="hbox" style="margin-bottom:10px;font-size:12px;"><b>Subjekt KI</b> = poskytovatel základní služby (zdravotnictví, energetika, voda, doprava…), jehož narušení by mělo závažný dopad na bezpečnost státu, základní životní potřeby obyvatelstva nebo ekonomiku.</div>
+    <div class="hbox red" style="margin-bottom:12px;font-size:11px;">⚠️ <b>Novinka od 19. 8. 2025:</b> Kritická infrastruktura byla vyňata z krizového zákona 240/2000 do samostatného <b>zákona č. 266/2025 Sb. o odolnosti subjektů KI</b> (transpozice směrnice EU CER 2022/2557). Koncept „prvků KI" se mění na „subjekty KI poskytující základní služby".</div>
+    <div class="g3" style="flex:1;gap:8px;">
+      <div class="cc open" onclick="tc(this,event)"><div class="cc-ico">🏥</div><div class="cc-t">Zdravotnictví ★</div><div class="cc-s">Nemocnice s UZP, ZZS</div><div class="cc-d">Nemocnice s urgentním příjmem a ZZS jsou prvky KI. Provozovatel = subjekt KI — povinnost zpracovat plán krizové připravenosti.</div></div>
+      <div class="cc open" onclick="tc(this,event)"><div class="cc-ico">🚨</div><div class="cc-t">Nouzové služby ★</div><div class="cc-s">HZS, PČR, ZZS</div><div class="cc-d">Složky IZS jsou samy součástí KI státu — jejich výpadek by měl závažný dopad na bezpečnost obyvatelstva.</div></div>
+      <div class="cc" onclick="tc(this,event)"><div class="cc-ico">⚡</div><div class="cc-t">Energetika</div><div class="cc-s">Elektřina, plyn, ropa</div><div class="cc-d">Přenosové a distribuční soustavy — výpadek ohrožuje fungování nemocnic, ZZS i ostatních složek IZS.</div></div>
+      <div class="cc" onclick="tc(this,event)"><div class="cc-ico">💧</div><div class="cc-t">Voda</div><div class="cc-s">Vodárenská infrastruktura</div><div class="cc-d">Zásobování pitnou vodou — klíčové pro přežití obyvatelstva a fungování zdravotnických zařízení.</div></div>
+      <div class="cc" onclick="tc(this,event)"><div class="cc-ico">🚗</div><div class="cc-t">Doprava</div><div class="cc-s">Silnice, železnice, letiště</div><div class="cc-d">Infrastruktura nezbytná pro zásobování a pohyb záchranných složek.</div></div>
+      <div class="cc" onclick="tc(this,event)"><div class="cc-ico">📡</div><div class="cc-t">Komunikační a IT</div><div class="cc-s">Telekomunikace, internet</div><div class="cc-d">Komunikační infrastruktura nezbytná pro koordinaci složek — tísňové linky, KOPIS, NOPIS.</div></div>
+    </div>
+    <div class="foot">zákon č. 266/2025 Sb. o odolnosti subjektů KI (od 19. 8. 2025) · směrnice EU 2022/2557 (CER) · dříve zákon 240/2000 Sb.</div>
+  </div>
+
+  <!-- ══ 34: Ochrana obyvatelstva ══ -->
+  <div class="slide" data-section="KI a ochrana">
+    <div class="lbl">Ochrana obyvatelstva</div>
+    <div class="ttl">Ochrana obyvatelstva</div>
+    <div class="bar"></div>
+    <div class="sub">= plnění úkolů civilní ochrany · Čl. 61 Dodatkového protokolu k Ženevským úmluvám z 12. 8. 1949</div>
+    <div class="g2" style="margin-bottom:10px;">
+      <div class="card"><div class="card-t">🔔 Varování</div><div class="card-b">Jednotný systém sirén + tísňové informace v médiích.<br><span style="color:var(--gold)">HZS ČR ve spolupráci s orgány obcí</span></div></div>
+      <div class="card"><div class="card-t">🚶 Evakuace</div><div class="card-b">Přemístění osob z ohroženého území.<br><span style="color:var(--gold)">HZS ČR ve spolupráci s orgány obcí</span></div></div>
+      <div class="card"><div class="card-t">🏠 Ukrytí</div><div class="card-b">Stálé úkryty nebo improvizované ukrytí.<br><span style="color:var(--gold)">HZS ČR ve spolupráci s orgány obcí</span></div></div>
+      <div class="card"><div class="card-t">🍞 Nouzové přežití</div><div class="card-b">Ubytování, zásobování vodou a potravinami, humanitární pomoc.<br><span style="color:var(--gold)">Koordinuje hejtman</span></div></div>
+    </div>
+    <div class="foot">§ 2 písm. e) zákona č. 239/2000 Sb. · Obecná koordinační role: Ministerstvo vnitra</div>
+  </div>
+
+  <!-- ══ 35: Varování a vyrozumění ══ -->
+  <div class="slide" data-section="KI a ochrana">
+    <div class="lbl">Ochrana obyvatelstva</div>
+    <div class="ttl">Varování a vyrozumění</div>
+    <div class="bar"></div>
+    <div class="tc" style="margin-bottom:10px;">
+      <div class="card"><div class="card-t">📢 Varování obyvatelstva</div><div class="card-b">Technická + organizační opatření zajišťující včasné upozornění na hrozící MU → realizace ochranných opatření.</div></div>
+      <div class="card"><div class="card-t">📨 Vyrozumění</div><div class="card-b">Včasné předávání informací o MU orgánům krizového řízení, PO a FO podle havarijních a krizových plánů.</div></div>
+    </div>
+    <div class="hbox" style="margin-bottom:12px;">🔊 Všeobecná výstraha — kolísavý tón sirény <b>140 sekund</b> (může být opakován 3×)</div>
+    <div class="tc">
+      <div>
+        <div style="font-family:var(--mono);font-size:9px;color:var(--gold);margin-bottom:8px;letter-spacing:2px;">CO DĚLAT PO ZAZNĚNÍ SIRÉNY:</div>
+        <ul class="bl">
+          <li>Jít okamžitě do uzavřené budovy</li>
+          <li>Zavřít okna a dveře, vypnout ventilaci</li>
+          <li>Zapnout rádio nebo televizi — celoplošné stanice</li>
+          <li>Sledovat pokyny záchranářů a veřejné správy</li>
+          <li>Neopouštět úkryt bez pokynu</li>
+        </ul>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;">
+        <div class="hbox" style="text-align:center;padding:10px;"><div style="font-size:20px;font-weight:700;font-family:var(--mono);">112</div><div style="font-size:9px;margin-top:2px;">Jednotné<br>evropské</div></div>
+        <div class="hbox" style="text-align:center;padding:10px;"><div style="font-size:20px;font-weight:700;font-family:var(--mono);">150</div><div style="font-size:9px;margin-top:2px;">HZS ČR</div></div>
+        <div class="hbox" style="text-align:center;padding:10px;"><div style="font-size:20px;font-weight:700;font-family:var(--mono);">155</div><div style="font-size:9px;margin-top:2px;">ZZS</div></div>
+        <div class="hbox" style="text-align:center;padding:10px;"><div style="font-size:20px;font-weight:700;font-family:var(--mono);">158</div><div style="font-size:9px;margin-top:2px;">PČR</div></div>
+      </div>
+    </div>
+    <div class="foot">§ 7 odst. 2 písm. f) zákona č. 239/2000 Sb.</div>
+  </div>
+
+  <!-- ══ NEW: Must-know summary ══ -->
+  <div class="slide" data-section="Shrnutí">
+    <div class="lbl">Shrnutí — co umět na 100 %</div>
+    <div class="ttl">Klíčové body k zapamatování</div>
+    <div class="bar"></div>
+    <div class="sum-grid">
+      <div class="sum-box">
+        <div class="sum-h">⚖️ DEFINICE</div>
+        <ul class="sum-l">
+          <li><b>IZS</b> = koordinovaný postup složek při ZaLP. Není instituce, je to systém.</li>
+          <li>Použije se při zásahu <b>2 a více složek</b> současně.</li>
+          <li><b>MU</b> = škodlivé působení (člověk/příroda/havárie). <b>Krizová situace</b> = MU + vyhlášený krizový stav.</li>
+        </ul>
+      </div>
+      <div class="sum-box">
+        <div class="sum-h">🚨 ZÁKLADNÍ SLOŽKY + LINKY (4)</div>
+        <ul class="sum-l">
+          <li><b>HZS ČR</b> (150) — gestor IZS, provozuje OPIS</li>
+          <li><b>JPO</b> — jednotky PO v plošném pokrytí</li>
+          <li><b>ZZS</b> (155) — přednemocniční neodkladná péče</li>
+          <li><b>PČR</b> (158) · jednotné evropské číslo <b>112</b></li>
+        </ul>
+      </div>
+      <div class="sum-box">
+        <div class="sum-h">📊 KRIZOVÉ STAVY (stupňování)</div>
+        <ul class="sum-l">
+          <li><b>Stav nebezpečí</b> → hejtman, kraj, max 30 dní</li>
+          <li><b>Nouzový stav</b> → vláda, stát, max 30 dní</li>
+          <li><b>Stav ohrožení / válečný</b> → Parlament (obě komory)</li>
+        </ul>
+      </div>
+      <div class="sum-box">
+        <div class="sum-h">🎯 STUPNĚ POPLACHU (4)</div>
+        <ul class="sum-l">
+          <li><b>I.</b> jednotlivci / do 500 m²</li>
+          <li><b>II.</b> do 100 osob / do 10 000 m²</li>
+          <li><b>III.</b> 100–1 000 osob / do 1 km²</li>
+          <li><b>Zvláštní</b> nad 1 000 osob / nad 1 km²</li>
+        </ul>
+      </div>
+      <div class="sum-box">
+        <div class="sum-h">🧭 KOORDINACE (3 úrovně)</div>
+        <ul class="sum-l">
+          <li><b>Taktická</b> — velitel zásahu na místě</li>
+          <li><b>Operační</b> — OPIS / KOPIS / NOPIS</li>
+          <li><b>Strategická</b> — starosta ORP / hejtman / MV</li>
+        </ul>
+      </div>
+      <div class="sum-box">
+        <div class="sum-h">📄 DOKUMENTACE IZS</div>
+        <ul class="sum-l">
+          <li><b>Havarijní plán kraje</b> — pro 3./zvláštní stupeň</li>
+          <li><b>Poplachový plán</b> — kdo/čím/jak se povolává</li>
+          <li><b>Typové činnosti (STČ)</b> — postupy součinnosti</li>
+          <li>Cvičení (prověřovací/taktické) — archivace <b>5 let</b></li>
+        </ul>
+      </div>
+      <div class="sum-box">
+        <div class="sum-h">🩺 VELENÍ ZDRAV. SLOŽKY (HPO)</div>
+        <ul class="sum-l">
+          <li><b>VZS</b> — řídí celý zdrav. zásah, podléhá VZ</li>
+          <li><b>VL</b> vedoucí lékař — třídění, ošetření</li>
+          <li><b>VO</b> vedoucí odsunu — transport do nemocnic</li>
+          <li>Triage <b>START</b>: 🔴 neodkl. 🟡 odkl. 🟢 lehká ⚫ mrtví</li>
+        </ul>
+      </div>
+      <div class="sum-box">
+        <div class="sum-h">📜 KLÍČOVÉ ZÁKONY</div>
+        <ul class="sum-l">
+          <li><b>239/2000</b> — zákon o IZS</li>
+          <li><b>240/2000</b> — krizový zákon</li>
+          <li><b>328/2001</b> — vyhláška o IZS (stupně, koordinace)</li>
+          <li><b>110/1998</b> — ústavní zákon o bezpečnosti</li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot">Minimum pro státnici — detaily na předchozích slajdech</div>
+  </div>
+
+  <!-- ══ 36: Shrnutí — section ══ -->
+  <div class="slide sec-slide" data-section="Shrnutí">
+    <svg class="sec-bg" viewBox="0 0 300 300" width="360" height="360" xmlns="http://www.w3.org/2000/svg">
+      <line x1="30" y1="150" x2="270" y2="150" stroke="#d4a017" stroke-width="0.8"/>
+      <circle cx="150" cy="150" r="100" fill="none" stroke="#d4a017" stroke-width="0.5"/>
+      <circle cx="150" cy="150" r="60" fill="none" stroke="#d4a017" stroke-width="0.4"/>
+      <circle cx="150" cy="150" r="20" fill="none" stroke="#d4a017" stroke-width="0.8"/>
+    </svg>
+    <div class="sec-inner">
+      <div class="sec-part">ČÁST 08 / 08</div>
+      <div class="sec-title">Klíčová <em>legislativa</em></div>
+      <div class="sec-line"></div>
+      <div class="sec-desc">Přehled všech zákonů a vyhlášek které tvoří právní základ IZS</div>
+    </div>
+  </div>
+
+  <!-- ══ 37: Legislativa ══ -->
+  <div class="slide" data-section="Shrnutí">
+    <div class="lbl">Shrnutí</div>
+    <div class="ttl">Klíčová legislativa IZS</div>
+    <div class="bar"></div>
+    <div class="ll" style="flex:1;">
+      <div class="li"><div class="ln">zákon č. 239/2000 Sb.</div><div><div class="lna">Zákon o IZS</div><div class="ld">Definice, složky IZS, OPIS, dokumentace, záchranné a likvidační práce</div></div></div>
+      <div class="li"><div class="ln">zákon č. 240/2000 Sb.</div><div><div class="lna">Krizový zákon</div><div class="ld">Krizové stavy, orgány krizového řízení, kritická infrastruktura</div></div></div>
+      <div class="li"><div class="ln">vyhláška č. 328/2001 Sb.</div><div><div class="lna">Vyhláška o IZS</div><div class="ld">Podrobnosti zabezpečení — koordinace, stupně poplachu, dokumentace</div></div></div>
+      <div class="li"><div class="ln">úst. zákon č. 110/1998 Sb.</div><div><div class="lna">Zákon o bezpečnosti ČR</div><div class="ld">Nouzový stav, stav ohrožení státu, BRS</div></div></div>
+      <div class="li"><div class="ln">Ústava ČR č. 1/1993 Sb.</div><div><div class="lna">Ústava České republiky</div><div class="ld">Válečný stav, pravomoci Parlamentu a vlády</div></div></div>
+      <div class="li"><div class="ln">zákon č. 374/2011 Sb.</div><div><div class="lna">Zákon o ZZS</div><div class="ld">Zdravotnická záchranná služba jako základní složka IZS</div></div></div>
+    </div>
+  </div>
+
+  </div><!-- end area -->
+
+  <div class="nav">
+    <button class="nb" id="pb" onclick="go(-1)" onmousedown="event.preventDefault()" disabled>← zpět</button>
+    <div class="nc">
+      <div class="dots" id="dots"></div>
+      <div class="ni" id="ni"></div>
+    </div>
+    <button class="nb" id="nb" onclick="go(1)" onmousedown="event.preventDefault()">dále →</button>
+  </div>
+</div>
+
+<script>
+// ─── PASSWORD ───
+const PW = 'ebola';
+function login() {
+  const v = document.getElementById('pwi').value;
+  const e = document.getElementById('pwe');
+  if (v === PW) {
+    const pw = document.getElementById('pw');
+    pw.style.transition = 'opacity 0.4s';
+    pw.style.opacity = '0';
+    setTimeout(() => {
+      pw.style.display = 'none';
+      document.getElementById('app').classList.add('show');
+      init();
+    }, 400);
+  } else {
+    e.textContent = 'Nesprávné heslo';
+    const inp = document.getElementById('pwi');
+    inp.style.animation = 'shake 0.4s';
+    inp.value = '';
+    setTimeout(() => { inp.style.animation = ''; e.textContent = ''; }, 1400);
+  }
+}
+document.getElementById('pwi').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+
+// ─── SLIDES ───
+const slides = Array.from(document.querySelectorAll('#area .slide'));
+const N = slides.length;
+let cur = 0, busy = false;
+
+// Per-slide pointer for sequential reveal
+const ptr = new Array(N).fill(0);
+const CLICKABLE = '[onclick]';
+
+function clickables(slideEl) {
+  return Array.from(slideEl.querySelectorAll(CLICKABLE)).filter(el =>
+    el.matches('.irow,.cc,.gc,.zone,.sn,.cmd-row') && !el.classList.contains('bot')
+  );
+}
+
+function init() {
+  document.getElementById('ht').textContent = N;
+  buildDots();
+  updateUI();
+}
+
+function buildDots() {
+  const c = document.getElementById('dots');
+  c.innerHTML = '';
+  slides.forEach((s, i) => {
+    const d = document.createElement('div');
+    const isSec = s.classList.contains('sec-slide');
+    d.className = 'dot' + (i === cur ? ' on' : '') + (isSec ? ' sb-dot' : '');
+    if (!isSec) d.onclick = () => goto(i);
+    c.appendChild(d);
+  });
+}
+
+function updateUI() {
+  document.getElementById('pb').disabled = cur === 0;
+  document.getElementById('nb').disabled = cur === N - 1;
+  const sec = slides[cur].dataset.section || '';
+  document.getElementById('hm').textContent = sec.toUpperCase();
+  document.getElementById('hc').textContent = cur + 1;
+  document.getElementById('ni').textContent = sec + ' · ' + (cur + 1) + ' / ' + N;
+  document.querySelectorAll('.dot').forEach((d, i) => d.classList.toggle('on', i === cur));
+  document.getElementById('pf').style.width = ((cur + 1) / N * 100) + '%';
+  updateHint();
+}
+
+function updateHint() {
+  slides[cur].querySelectorAll('.rh').forEach(e => e.remove());
+  const els = clickables(slides[cur]);
+  if (els.length < 2) return;
+  const p = ptr[cur];
+  const h = document.createElement('div');
+  h.className = 'rh';
+  els.forEach((_, i) => {
+    const d = document.createElement('div');
+    d.className = 'rd' + (i < p ? ' done' : '');
+    h.appendChild(d);
+  });
+  slides[cur].appendChild(h);
+}
+
+function goto(n) {
+  if (n < 0 || n >= N || n === cur || busy) return;
+  busy = true;
+  const dir = n > cur ? 1 : -1;
+  // Close all open elements on current slide
+  slides[cur].querySelectorAll('.irow.open,.cc.open,.gc.open,.zone.open,.sn.open:not(.top),.cmd-row.open').forEach(el => el.classList.remove('open'));
+
+  slides[cur].classList.remove('active');
+  slides[cur].classList.add(dir > 0 ? 'out_l' : 'out_r');
+  const prev = cur;
+  cur = n;
+
+  // Reset pointer on target slide
+  ptr[cur] = 0;
+  slides[cur].querySelectorAll('.irow.open,.cc.open,.gc.open,.zone.open,.sn.open:not(.top),.cmd-row.open').forEach(el => el.classList.remove('open'));
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      slides[prev].classList.remove('out_l', 'out_r');
+      slides[cur].classList.add('active');
+      updateUI();
+      setTimeout(() => { busy = false; }, 350);
+    });
+  });
+}
+
+function go(d) { goto(cur + d); }
+
+// ─── KEYBOARD ───
+document.addEventListener('keydown', e => {
+  if (!document.getElementById('app').classList.contains('show')) return;
+  const tag = document.activeElement?.tagName || '';
+  if (['INPUT','SELECT','TEXTAREA','BUTTON'].includes(tag)) return;
+
+  // PageDown/PageUp: always navigate
+  if (e.key === 'PageDown') { e.preventDefault(); goto(cur + 1); return; }
+  if (e.key === 'PageUp')   { e.preventDefault(); goto(cur - 1); return; }
+  if (e.key === 'Home') { e.preventDefault(); goto(0); return; }
+  if (e.key === 'End')  { e.preventDefault(); goto(N - 1); return; }
+
+  const els = clickables(slides[cur]);
+  const p = ptr[cur];
+
+  if (['ArrowRight','ArrowDown',' '].includes(e.key)) {
+    e.preventDefault();
+    if (els.length > 0 && p < els.length) {
+      // Close previous, open next
+      slides[cur].querySelectorAll('.irow.open,.cc.open,.gc.open,.zone.open,.sn.open:not(.top),.cmd-row.open').forEach(el => el.classList.remove('open'));
+      els[p].classList.add('open');
+      ptr[cur] = p + 1;
+      updateHint();
+    } else {
+      goto(cur + 1);
+    }
+    return;
+  }
+  if (['ArrowLeft','ArrowUp'].includes(e.key)) {
+    e.preventDefault();
+    ptr[cur] = 0;
+    slides[cur].querySelectorAll('.irow.open,.cc.open,.gc.open,.zone.open,.sn.open:not(.top),.cmd-row.open').forEach(el => el.classList.remove('open'));
+    goto(cur - 1);
+    return;
+  }
+});
+
+// ─── TOUCH ───
+let tx = 0, ty = 0;
+document.addEventListener('touchstart', e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, {passive:true});
+document.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - tx;
+  const dy = e.changedTouches[0].clientY - ty;
+  if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 50) { go(dx < 0 ? 1 : -1); }
+}, {passive:true});
+
+// ─── TOGGLES ───
+function syncP(el) {
+  const els = clickables(slides[cur]);
+  const i = els.indexOf(el);
+  if (i >= 0) ptr[cur] = i + 1;
+  updateHint();
+}
+function ti(el, ev) { if(ev) ev.stopPropagation(); el.classList.toggle('open'); syncP(el); }
+function tcmd(el, ev) { if(ev) ev.stopPropagation(); el.classList.toggle('open'); syncP(el); }
+function tc(el, ev) { if(ev) ev.stopPropagation(); el.classList.toggle('open'); syncP(el); }
+function tz(el, ev) { if(ev) ev.stopPropagation(); el.classList.toggle('open'); syncP(el); }
+function ts(el, ev) { if(ev) ev.stopPropagation(); el.classList.toggle('open'); syncP(el); }
+function tg(el, ev) {
+  if(ev) ev.stopPropagation();
+  document.querySelectorAll('.gc').forEach(g => { if(g!==el) g.classList.remove('open'); });
+  el.classList.toggle('open');
+  syncP(el);
+}
+function fs(tag, btn) {
+  document.querySelectorAll('.sb').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  document.querySelectorAll('.si').forEach(item => {
+    const t = item.dataset.t || '';
+    if (tag === 'all') { item.classList.remove('hd','hi'); }
+    else if (t.includes(tag)) { item.classList.remove('hd'); item.classList.add('hi'); }
+    else { item.classList.add('hd'); item.classList.remove('hi'); }
+  });
+}
+</script>
+</body>
+</html>
